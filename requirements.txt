@@ -1,3 +1,6 @@
 pandas
-matplotlib
 plotly
+dash
+requests
+shapely
+pyinstaller

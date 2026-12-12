@@ -1,0 +1,400 @@
+region,year,buildings
+Uusimaa,2005,39968
+Uusimaa,2006,40240
+Uusimaa,2007,40442
+Uusimaa,2008,40921
+Uusimaa,2009,40963
+Uusimaa,2010,41241
+Uusimaa,2011,41337
+Uusimaa,2012,41456
+Uusimaa,2013,41519
+Uusimaa,2014,41626
+Uusimaa,2015,41692
+Uusimaa,2016,41836
+Uusimaa,2017,42059
+Uusimaa,2018,42217
+Uusimaa,2019,42252
+Uusimaa,2020,41491
+Uusimaa,2021,41597
+Uusimaa,2022,41666
+Uusimaa,2023,41167
+Uusimaa,2024,40377
+Uusimaa,2025,39462
+Southwest Finland,2005,47313
+Southwest Finland,2006,47420
+Southwest Finland,2007,47725
+Southwest Finland,2008,47714
+Southwest Finland,2009,47971
+Southwest Finland,2010,48276
+Southwest Finland,2011,48588
+Southwest Finland,2012,48970
+Southwest Finland,2013,49173
+Southwest Finland,2014,49417
+Southwest Finland,2015,49433
+Southwest Finland,2016,49364
+Southwest Finland,2017,49704
+Southwest Finland,2018,50036
+Southwest Finland,2019,50109
+Southwest Finland,2020,50182
+Southwest Finland,2021,50281
+Southwest Finland,2022,50407
+Southwest Finland,2023,49750
+Southwest Finland,2024,48914
+Southwest Finland,2025,48042
+Satakunta,2005,18766
+Satakunta,2006,18752
+Satakunta,2007,18882
+Satakunta,2008,19047
+Satakunta,2009,19206
+Satakunta,2010,19360
+Satakunta,2011,19585
+Satakunta,2012,19937
+Satakunta,2013,20019
+Satakunta,2014,20107
+Satakunta,2015,20104
+Satakunta,2016,20180
+Satakunta,2017,20308
+Satakunta,2018,20389
+Satakunta,2019,20471
+Satakunta,2020,19663
+Satakunta,2021,19706
+Satakunta,2022,19685
+Satakunta,2023,19429
+Satakunta,2024,19392
+Satakunta,2025,18995
+Kanta-Häme,2005,20358
+Kanta-Häme,2006,20227
+Kanta-Häme,2007,20447
+Kanta-Häme,2008,20437
+Kanta-Häme,2009,20532
+Kanta-Häme,2010,20633
+Kanta-Häme,2011,20792
+Kanta-Häme,2012,20985
+Kanta-Häme,2013,21083
+Kanta-Häme,2014,21141
+Kanta-Häme,2015,21195
+Kanta-Häme,2016,21307
+Kanta-Häme,2017,21422
+Kanta-Häme,2018,21742
+Kanta-Häme,2019,21815
+Kanta-Häme,2020,21657
+Kanta-Häme,2021,21816
+Kanta-Häme,2022,21841
+Kanta-Häme,2023,21588
+Kanta-Häme,2024,21539
+Kanta-Häme,2025,21030
+Pirkanmaa,2005,45459
+Pirkanmaa,2006,46778
+Pirkanmaa,2007,47206
+Pirkanmaa,2008,47977
+Pirkanmaa,2009,48205
+Pirkanmaa,2010,48581
+Pirkanmaa,2011,48920
+Pirkanmaa,2012,49411
+Pirkanmaa,2013,49648
+Pirkanmaa,2014,49781
+Pirkanmaa,2015,49867
+Pirkanmaa,2016,50089
+Pirkanmaa,2017,50360
+Pirkanmaa,2018,50516
+Pirkanmaa,2019,50647
+Pirkanmaa,2020,49867
+Pirkanmaa,2021,49999
+Pirkanmaa,2022,49982
+Pirkanmaa,2023,49574
+Pirkanmaa,2024,48256
+Pirkanmaa,2025,47508
+Päijät-Häme,2005,23617
+Päijät-Häme,2006,23535
+Päijät-Häme,2007,23850
+Päijät-Häme,2008,23981
+Päijät-Häme,2009,24126
+Päijät-Häme,2010,24247
+Päijät-Häme,2011,24416
+Päijät-Häme,2012,24513
+Päijät-Häme,2013,24553
+Päijät-Häme,2014,24637
+Päijät-Häme,2015,24679
+Päijät-Häme,2016,24813
+Päijät-Häme,2017,25024
+Päijät-Häme,2018,25176
+Päijät-Häme,2019,25278
+Päijät-Häme,2020,25150
+Päijät-Häme,2021,24312
+Päijät-Häme,2022,24031
+Päijät-Häme,2023,23661
+Päijät-Häme,2024,23132
+Päijät-Häme,2025,22607
+Kymenlaakso,2005,15092
+Kymenlaakso,2006,15144
+Kymenlaakso,2007,15202
+Kymenlaakso,2008,15303
+Kymenlaakso,2009,15458
+Kymenlaakso,2010,15606
+Kymenlaakso,2011,15725
+Kymenlaakso,2012,15869
+Kymenlaakso,2013,15902
+Kymenlaakso,2014,15928
+Kymenlaakso,2015,15956
+Kymenlaakso,2016,15963
+Kymenlaakso,2017,16015
+Kymenlaakso,2018,16042
+Kymenlaakso,2019,16140
+Kymenlaakso,2020,15931
+Kymenlaakso,2021,15994
+Kymenlaakso,2022,16054
+Kymenlaakso,2023,15900
+Kymenlaakso,2024,15418
+Kymenlaakso,2025,15146
+South Karelia,2005,20041
+South Karelia,2006,19987
+South Karelia,2007,19916
+South Karelia,2008,19978
+South Karelia,2009,19604
+South Karelia,2010,19747
+South Karelia,2011,19932
+South Karelia,2012,20202
+South Karelia,2013,20349
+South Karelia,2014,20442
+South Karelia,2015,20507
+South Karelia,2016,20573
+South Karelia,2017,20815
+South Karelia,2018,20942
+South Karelia,2019,21061
+South Karelia,2020,20800
+South Karelia,2021,20757
+South Karelia,2022,20748
+South Karelia,2023,20579
+South Karelia,2024,20340
+South Karelia,2025,20082
+South Savo,2005,43409
+South Savo,2006,43365
+South Savo,2007,43327
+South Savo,2008,43574
+South Savo,2009,44017
+South Savo,2010,44391
+South Savo,2011,44823
+South Savo,2012,45268
+South Savo,2013,45619
+South Savo,2014,45807
+South Savo,2015,46009
+South Savo,2016,46076
+South Savo,2017,46482
+South Savo,2018,46762
+South Savo,2019,46957
+South Savo,2020,46572
+South Savo,2021,46601
+South Savo,2022,46518
+South Savo,2023,45903
+South Savo,2024,45200
+South Savo,2025,44185
+North Savo,2005,31204
+North Savo,2006,31082
+North Savo,2007,31392
+North Savo,2008,31735
+North Savo,2009,31940
+North Savo,2010,32206
+North Savo,2011,32345
+North Savo,2012,32599
+North Savo,2013,32722
+North Savo,2014,32727
+North Savo,2015,32763
+North Savo,2016,32788
+North Savo,2017,33078
+North Savo,2018,33039
+North Savo,2019,33145
+North Savo,2020,31338
+North Savo,2021,31355
+North Savo,2022,31338
+North Savo,2023,30999
+North Savo,2024,30650
+North Savo,2025,30210
+North Karelia,2005,24504
+North Karelia,2006,24505
+North Karelia,2007,24709
+North Karelia,2008,25045
+North Karelia,2009,25250
+North Karelia,2010,25439
+North Karelia,2011,25566
+North Karelia,2012,25832
+North Karelia,2013,25982
+North Karelia,2014,26010
+North Karelia,2015,25988
+North Karelia,2016,26010
+North Karelia,2017,25970
+North Karelia,2018,26072
+North Karelia,2019,26135
+North Karelia,2020,24522
+North Karelia,2021,24525
+North Karelia,2022,24493
+North Karelia,2023,24298
+North Karelia,2024,23934
+North Karelia,2025,23573
+Central Finland,2005,32596
+Central Finland,2006,31535
+Central Finland,2007,31575
+Central Finland,2008,31676
+Central Finland,2009,31917
+Central Finland,2010,32204
+Central Finland,2011,32545
+Central Finland,2012,32608
+Central Finland,2013,32688
+Central Finland,2014,32755
+Central Finland,2015,32766
+Central Finland,2016,32758
+Central Finland,2017,32898
+Central Finland,2018,32924
+Central Finland,2019,32892
+Central Finland,2020,32217
+Central Finland,2021,32241
+Central Finland,2022,32262
+Central Finland,2023,32022
+Central Finland,2024,31571
+Central Finland,2025,30820
+South Ostrobothnia,2005,12888
+South Ostrobothnia,2006,12885
+South Ostrobothnia,2007,13047
+South Ostrobothnia,2008,13264
+South Ostrobothnia,2009,13345
+South Ostrobothnia,2010,13469
+South Ostrobothnia,2011,13480
+South Ostrobothnia,2012,13627
+South Ostrobothnia,2013,13700
+South Ostrobothnia,2014,13744
+South Ostrobothnia,2015,13797
+South Ostrobothnia,2016,13824
+South Ostrobothnia,2017,13918
+South Ostrobothnia,2018,13973
+South Ostrobothnia,2019,14025
+South Ostrobothnia,2020,13297
+South Ostrobothnia,2021,13295
+South Ostrobothnia,2022,13338
+South Ostrobothnia,2023,13152
+South Ostrobothnia,2024,13047
+South Ostrobothnia,2025,12867
+Ostrobothnia,2005,19556
+Ostrobothnia,2006,20033
+Ostrobothnia,2007,20167
+Ostrobothnia,2008,20298
+Ostrobothnia,2009,20748
+Ostrobothnia,2010,20818
+Ostrobothnia,2011,20855
+Ostrobothnia,2012,20600
+Ostrobothnia,2013,20681
+Ostrobothnia,2014,20806
+Ostrobothnia,2015,20908
+Ostrobothnia,2016,20884
+Ostrobothnia,2017,21142
+Ostrobothnia,2018,21415
+Ostrobothnia,2019,21661
+Ostrobothnia,2020,22515
+Ostrobothnia,2021,22640
+Ostrobothnia,2022,22840
+Ostrobothnia,2023,22538
+Ostrobothnia,2024,21331
+Ostrobothnia,2025,20860
+Central Ostrobothnia,2005,3632
+Central Ostrobothnia,2006,3650
+Central Ostrobothnia,2007,3687
+Central Ostrobothnia,2008,3686
+Central Ostrobothnia,2009,3752
+Central Ostrobothnia,2010,3818
+Central Ostrobothnia,2011,3854
+Central Ostrobothnia,2012,3846
+Central Ostrobothnia,2013,3861
+Central Ostrobothnia,2014,3882
+Central Ostrobothnia,2015,3912
+Central Ostrobothnia,2016,3935
+Central Ostrobothnia,2017,3991
+Central Ostrobothnia,2018,4020
+Central Ostrobothnia,2019,4100
+Central Ostrobothnia,2020,4457
+Central Ostrobothnia,2021,4502
+Central Ostrobothnia,2022,4561
+Central Ostrobothnia,2023,4552
+Central Ostrobothnia,2024,4296
+Central Ostrobothnia,2025,4215
+North Ostrobothnia,2005,30125
+North Ostrobothnia,2006,30021
+North Ostrobothnia,2007,30457
+North Ostrobothnia,2008,30458
+North Ostrobothnia,2009,30620
+North Ostrobothnia,2010,31118
+North Ostrobothnia,2011,31394
+North Ostrobothnia,2012,31405
+North Ostrobothnia,2013,31555
+North Ostrobothnia,2014,31693
+North Ostrobothnia,2015,31768
+North Ostrobothnia,2016,31881
+North Ostrobothnia,2017,32333
+North Ostrobothnia,2018,32515
+North Ostrobothnia,2019,32715
+North Ostrobothnia,2020,32494
+North Ostrobothnia,2021,32585
+North Ostrobothnia,2022,32809
+North Ostrobothnia,2023,32518
+North Ostrobothnia,2024,32103
+North Ostrobothnia,2025,31522
+Kainuu,2005,11947
+Kainuu,2006,11975
+Kainuu,2007,11992
+Kainuu,2008,12007
+Kainuu,2009,12117
+Kainuu,2010,12223
+Kainuu,2011,12249
+Kainuu,2012,12315
+Kainuu,2013,12363
+Kainuu,2014,12412
+Kainuu,2015,12478
+Kainuu,2016,12529
+Kainuu,2017,12670
+Kainuu,2018,12736
+Kainuu,2019,12765
+Kainuu,2020,12109
+Kainuu,2021,12129
+Kainuu,2022,12170
+Kainuu,2023,12067
+Kainuu,2024,11861
+Kainuu,2025,11711
+Lapland,2005,28147
+Lapland,2006,28230
+Lapland,2007,28639
+Lapland,2008,28778
+Lapland,2009,29426
+Lapland,2010,29876
+Lapland,2011,30273
+Lapland,2012,30624
+Lapland,2013,31039
+Lapland,2014,31284
+Lapland,2015,31481
+Lapland,2016,31736
+Lapland,2017,32535
+Lapland,2018,32760
+Lapland,2019,33186
+Lapland,2020,36533
+Lapland,2021,37032
+Lapland,2022,37319
+Lapland,2023,36584
+Lapland,2024,36607
+Lapland,2025,35627
+Åland,2005,5655
+Åland,2006,5687
+Åland,2007,5644
+Åland,2008,5852
+Åland,2009,5921
+Åland,2010,5979
+Åland,2011,6034
+Åland,2012,6141
+Åland,2013,6238
+Åland,2014,6223
+Åland,2015,6293
+Åland,2016,6357
+Åland,2017,6476
+Åland,2018,6509
+Åland,2019,6547
+Åland,2020,7494
+Åland,2021,7552
+Åland,2022,7590
+Åland,2023,7469
+Åland,2024,7177
+Åland,2025,7013
