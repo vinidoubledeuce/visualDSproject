@@ -38,11 +38,10 @@ in the browser. Zip it before uploading to TUWEL (TUWEL does not accept EXE file
 | Chart | Question | Interaction |
 |---|---|---|
 | Choropleth map of municipalities | Where are the cottages? | zoom (mouse wheel), pan, hover, click = select |
-| Scatter: residents vs. cottages per 100 residents | Rural vs. urban contrast | hover, click = select |
 | Stacked bars: cottages by year of construction and heat source | When were they built? | follows filters and selection |
 | Line: average floor area by year of construction | How big are cottages from each construction period? | Finland vs. selected municipality |
 | Line: cottages per region 2005-2025 (2005 = 100) | Which regions are growing? | selected region highlighted |
-| Scatter: residents vs. summer residents per 100 residents (2024) | Where does the population double in summer? | hover, click = select |
+| Scatter: residents vs. summer residents per 100 residents (2024) | Rural vs. urban: where are there as many summer residents as residents? | hover, click = select |
 | Calendar heatmap: cars leaving minus cars returning to Helsinki, per weekday and week (average 2023-2025) | When does the migration happen during the year? | road selector, hover |
 
 Filters (top row): year-of-construction range slider, heat-source tick boxes, map measure

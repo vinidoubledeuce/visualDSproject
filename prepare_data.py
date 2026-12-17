@@ -141,19 +141,19 @@ cottages = cottages[cottages["buildings"] > 0]
 
 # 7 heat sources are too many colours for a chart -> group them into 4
 heat_groups = {
-    "Wood, peat": "Wood",
+    "Wood, peat": "Wood / peat",
     "Electricity": "Electricity",
-    "Oil, gas": "Other heating",
-    "Ground heat": "Other heating",
-    "Long-distance or regional heating": "Other heating",
-    "Coal, coke": "Other heating",
-    "Other or unknown": "Unknown / none",
+    "Oil, gas": "Oil, gas, ground, district",
+    "Ground heat": "Oil, gas, ground, district",
+    "Long-distance or regional heating": "Oil, gas, ground, district",
+    "Coal, coke": "Oil, gas, ground, district",
+    "Other or unknown": "Other or unknown",
 }
 cottages["heat"] = cottages["heat"].map(heat_groups)
 
 # shorter names for the construction periods (they are used as axis labels)
 period_names = {
-    "- 1920": "<1920", "1921 - 1939": "1920-39", "1940 - 1959": "1940-59",
+    "- 1920": "-1920", "1921 - 1939": "1921-39", "1940 - 1959": "1940-59",
     "1960 - 1969": "1960s", "1970 - 1979": "1970s", "1980 - 1989": "1980s",
     "1990 - 1999": "1990s", "2000 - 2009": "2000s", "2010 - 2019": "2010s",
     "2020 -": "2020-25", "Unknown": "Unknown",

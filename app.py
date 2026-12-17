@@ -1,12 +1,13 @@
 """
 The Great Finnish "Mökki" Migration - interactive dashboard.
 
-Run it with:  python3 app.py
+Run it with:  python app.py
 It opens the dashboard in the browser (http://127.0.0.1:8050).
 The data in data/ is created by prepare_data.py.
 """
 import json
 import os
+import socket
 import sys
 import webbrowser
 from threading import Timer
@@ -43,7 +44,7 @@ municipalities = municipalities.merge(summer, on="code", how="left")
 # road traffic per hour on two highways, 2023-2025 (made by prepare_traffic.py)
 hourly = pd.read_csv(data_file("traffic_hourly.csv"), parse_dates=["date"])
 daily = hourly.groupby(["road", "date"], as_index=False)[["leaving", "returning"]].sum()
-# days with (almost) no cars = counting station was broken -> leave them out
+# days with (almost) no vehicles = counting station was broken -> leave them out
 daily = daily[(daily["leaving"] > 1000) & (daily["returning"] > 1000)]
 daily["net"] = daily["leaving"] - daily["returning"]
 
@@ -53,7 +54,7 @@ traffic["week"] = traffic["date"].dt.isocalendar().week  # week of the year, 1-5
 traffic["weekday"] = traffic["date"].dt.dayofweek       # 0 = Monday ... 6 = Sunday
 traffic = traffic.groupby(["road", "week", "weekday"], as_index=False)[
     ["leaving", "returning"]].mean()
-# net flow: positive = more cars leaving Helsinki, negative = more cars coming back
+# net flow: positive = more vehicles leaving Helsinki, negative = more coming back
 traffic["net"] = traffic["leaving"] - traffic["returning"]
 ROADS = list(traffic["road"].unique())
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -66,11 +67,12 @@ over_time["index"] = over_time["buildings"] / over_time["buildings_2005"] * 100
 # ---------------------------------------------------------------------------
 # Constants: order of categories and colours
 # ---------------------------------------------------------------------------
-PERIODS = ["<1920", "1920-39", "1940-59", "1960s", "1970s",
+# "-1920" = built in 1920 or earlier (as in the Statistics Finland table)
+PERIODS = ["-1920", "1921-39", "1940-59", "1960s", "1970s",
            "1980s", "1990s", "2000s", "2010s", "2020-25"]
 # axis labels for the periods: long ones on two lines, so they fit without turning sideways
-PERIOD_TICKS = ["<1920", "1920<br>-39", "1940<br>-59", "1960s", "1970s",
-                "1980s", "1990s", "2000s", "2010s", "2020<br>-25"]
+PERIOD_TICKS = ["-1920", "1921<br>-39", "1940<br>-59", "'60s", "'70s",
+                "'80s", "'90s", "'00s", "'10s", "2020<br>-25"]
 
 # Every colour has ONE meaning in the whole dashboard:
 #   blue  = Finland / the data itself (the map uses light-to-dark blue too)
@@ -78,12 +80,12 @@ PERIOD_TICKS = ["<1920", "1920<br>-39", "1940<br>-59", "1960s", "1970s",
 #   grey  = everything in the background
 #   heat source colours = only for heat sources
 # (checked with a colour-blindness validator: all pairs can be told apart)
-HEATS = ["Wood", "Electricity", "Other heating", "Unknown / none"]
+HEATS = ["Wood / peat", "Electricity", "Oil, gas, ground, district", "Other or unknown"]
 HEAT_COLORS = {
-    "Wood": "#f47230",           # orange = fire
-    "Electricity": "#6a4ce2",    # violet
-    "Other heating": "#00b894",  # aqua
-    "Unknown / none": "#c4c4c4", # light grey = no information
+    "Wood / peat": "#f47230",                 # orange = fire
+    "Electricity": "#6a4ce2",                 # violet
+    "Oil, gas, ground, district": "#00b894",  # aqua
+    "Other or unknown": "#c4c4c4",            # light grey = no information
 }
 DATA_BLUE = "#2370cd"  # blue: Finland / the data when nothing is selected
 HIGHLIGHT = "#d7191c"  # red: the selected municipality / region
@@ -124,10 +126,10 @@ def name_of(code):
     return municipalities.loc[municipalities["code"] == code, "municipality"].iloc[0]
 
 
-def empty_figure(title):
-    """A chart without data that tells the user what to do."""
+def empty_figure(title, message="Tick at least one heat source"):
+    """A chart without data that tells the user why it is empty."""
     fig = px.scatter()
-    fig.add_annotation(text="Tick at least one heat source", showarrow=False,
+    fig.add_annotation(text=message, showarrow=False,
                        font=dict(size=16, color="#777777"))
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
@@ -169,11 +171,11 @@ def color_label(heat):
 def style_figure(fig, title):
     """Same simple look for every chart: white background, light grid, small margins."""
     fig.update_layout(
-        title=dict(text=title, font=dict(size=15)),
+        title=dict(text=title, font=dict(size=14)),
         font=dict(family="Arial", size=12, color=TEXT),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        margin=dict(l=55, r=20, t=45, b=45),
+        margin=dict(l=50, r=15, t=35, b=35),
         legend_title_text="",
         dragmode=False,  # dragging the mouse does nothing (no box zoom / box select)
         hoverlabel=dict(bgcolor="white", font_size=12, font_family="Arial"),
@@ -210,7 +212,7 @@ app.index_string = """<!DOCTYPE html>
     {%favicon%}
     {%css%}
 </head>
-<body style="margin: 0">
+<body style="margin: 0; background: #f4f5f7">
     {%app_entry%}
     <footer>
         {%config%}
@@ -226,15 +228,18 @@ app.index_string = """<!DOCTYPE html>
 </html>"""
 
 controls = html.Div(
+    # flexShrink 0: the filter box keeps its height on a small screen
     style={**CARD, "display": "flex", "gap": "40px", "alignItems": "center",
-           "padding": "10px 20px"},
+           "padding": "10px 20px", "flexShrink": "0"},
     children=[
-        html.Div(style={"flex": "3"}, children=[
+        html.Div(style={"flex": "4"}, children=[
             html.B("Year of construction"),
             dcc.RangeSlider(
                 id="years", min=0, max=len(PERIODS) - 1, step=1,
                 value=[0, len(PERIODS) - 1],
-                marks={i: label for i, label in enumerate(PERIODS)},
+                # small labels, so the ten periods don't run into each other
+                marks={i: {"label": label, "style": {"fontSize": "10px"}}
+                       for i, label in enumerate(PERIODS)},
                 allow_direct_input=False,
             ),
         ]),
@@ -267,22 +272,26 @@ controls = html.Div(
     ],
 )
 
-# The charts: a grid of 3 columns and 3 equally high rows that fills all the
-# space left on the screen (height 100% of the area dcc.Loading gives it).
+# The charts: a grid of 4 columns and 2 equally high rows that fills all the
+# space left on the screen (flex 1 = take the rest of the page height).
+# Only 2 rows, so every chart stays readable on a laptop screen.
+# minHeight 430px: on a very small window the charts are not squeezed flat;
+# the page gets a scroll bar instead.
 charts = html.Div(
-    style={"display": "grid", "gridTemplateColumns": "1.1fr 1fr 1fr",
-           "gridTemplateRows": "repeat(3, minmax(0, 1fr))", "gap": "8px", "height": "100%"},
+    style={"display": "grid", "gridTemplateColumns": "0.9fr 1fr 1fr 1fr",
+           "gridTemplateRows": "repeat(2, minmax(0, 1fr))", "gap": "8px",
+           "flex": "1", "minHeight": "430px"},
     children=[
-        # the map is in the first column and spans all three rows
+        # the map is in the first column and spans both rows
         html.Div(dcc.Graph(id="map", style=FILL, config=MAP_CONFIG),
-                 style={**CARD, "gridRow": "span 3"}),
+                 style={**CARD, "gridRow": "span 2"}),
         # row 1
         html.Div(dcc.Graph(id="summer", style=FILL, config=CHART_CONFIG), style=CARD),
         html.Div(dcc.Graph(id="bars", style=FILL, config=CHART_CONFIG), style=CARD),
-        # row 2
         html.Div(dcc.Graph(id="size", style=FILL, config=CHART_CONFIG), style=CARD),
+        # row 2
         html.Div(dcc.Graph(id="growth", style=FILL, config=CHART_CONFIG), style=CARD),
-        # row 3: the traffic calendar, spanning the two chart columns.
+        # the traffic calendar, spanning two columns.
         # The card is a column: road buttons on top, the chart takes the rest (flex 1).
         html.Div(style={**CARD, "gridColumn": "span 2", "display": "flex",
                         "flexDirection": "column"}, children=[
@@ -306,25 +315,21 @@ app.layout = html.Div(
         html.Div([
             html.H2("The Great Finnish \"Mökki\" Migration",
                     style={"margin": "0", "display": "inline", "marginRight": "12px"}),
-            html.Span("Finland has almost half a million summer cottages (mökki). "
-                      "Where are they, where does the population double in summer, "
-                      "and how did they change?"),
+            html.Span("Almost half a million Finnish summer cottages: "
+                      "where are they, who are the summer residents, and how did they change?"),
         ]),
         controls,
         html.Div(style={"display": "flex", "justifyContent": "space-between",
                         "fontSize": "14px", "margin": "0 4px"}, children=[
             # one line that says what is shown right now -> every filter change is visible here
             html.Div(id="summary"),
-            html.Span("Filters change the map, the bars and the size chart. "
+            html.Span("Filters change the cottage map, the bars and the size chart. "
                       "Click a municipality on the map or a dot to compare it with Finland.",
                       style={"color": "#555555"}),
         ]),
-        # parent_style: the loading wrapper takes all remaining height and passes
-        # it on to the charts (it is a flex column too, its inner box has flex 1)
-        dcc.Loading(charts, delay_show=200,
-                    parent_style={"flex": "1", "minHeight": "0", "display": "flex",
-                                  "flexDirection": "column", "overflow": "hidden"},
-                    overlay_style={"visibility": "visible", "opacity": 0.4}),
+        # no loading overlay around the charts: it greyed out ALL charts on every
+        # filter change, even the ones that did not change (the charts are fast anyway)
+        charts,
         html.P(
             "Data: Statistics Finland (building stock 2025, population 2025, "
             "summer residents 2024 from municipal key figures), "
@@ -408,14 +413,19 @@ def show_summary(period_range, heats, selected):
 )
 def draw_map(period_range, heats, measure, selected):
     """Chart 1: choropleth map of the municipalities (zoom with the mouse wheel)."""
-    if not heats:
+    # the summer-resident measure does not depend on the heat filter, so it is
+    # still drawn when no heat source is ticked
+    if not heats and measure != "summer_per_100":
         return empty_figure("Where are the cottages?")
     data = count_per_municipality(filter_cottages(period_range, heats))
     data["is_selected"] = data["code"] == selected
     data = data.sort_values("is_selected")
     label = {"buildings": "Cottages",
-             "per_100": "Cottages per<br>100 residents",
-             "summer_per_100": "Summer residents<br>per 100 residents"}[measure]
+             "per_100": "Cottages per 100 residents",
+             "summer_per_100": "Summer residents per 100 residents"}[measure]
+    # the colours stop at the 95th percentile (a few extreme municipalities would
+    # otherwise make all others look the same) -> say so in the colour bar title
+    label += "<br>(darkest = top 5 %)"
 
     fig = px.choropleth(
         data,
@@ -441,12 +451,17 @@ def draw_map(period_range, heats, measure, selected):
         marker_line_color=[HIGHLIGHT if c == selected else "white" for c in data["code"]],
         marker_line_width=[4 if c == selected else 0.3 for c in data["code"]],
     )
+    # horizontal colour bar below the map, so it never covers municipalities
     fig.update_layout(coloraxis_colorbar=dict(title=dict(text=label, side="top"),
-                                              len=0.4, thickness=15, y=0.95, yanchor="top",
-                                              x=0.98, xanchor="right"))
+                                              orientation="h", len=0.8, thickness=10,
+                                              x=0.5, xanchor="center", y=0, yanchor="top"))
     fig.update_layout(uirevision="keep zoom")
-    style_figure(fig, "Where are the cottages? (scroll to zoom, drag to move)")
-    fig.update_layout(margin=dict(l=5, r=5, t=45, b=5), dragmode="pan")
+    # the title says what the map shows right now
+    title = ("Where do many summer residents stay? (2024)" if measure == "summer_per_100"
+             else "Where are the cottages?")
+    style_figure(fig, f"{title}<br>"
+                      "<span style='font-size:11px'>scroll to zoom, drag to move</span>")
+    fig.update_layout(margin=dict(l=5, r=5, t=50, b=70), dragmode="pan")
     return fig
 
 
@@ -461,7 +476,7 @@ def draw_summer(selected):
         hover_name="municipality",
         hover_data={"region": True, "population": ":,.0f",
                     "summer_residents": ":,.0f", "summer_per_100": ":.0f"},
-        labels={"population": "Permanent residents (log scale)",
+        labels={"population": "Permanent residents 2025 (log scale)",
                 # short axis title (the chart title already says "summer residents")
                 "summer_per_100": "per 100 residents",
                 "summer_residents": "Summer residents", "region": "Region"},
@@ -470,14 +485,16 @@ def draw_summer(selected):
     fig.update_traces(marker=dict(color=colors, size=sizes, opacity=0.85,
                                   line=dict(color="white", width=1)))
     fig.add_hline(y=100, line_dash="dot", line_color="#777777",
-                  annotation_text="population doubles in summer",
+                  # 100 = as many summer residents as permanent residents
+                  # (we don't know if they are all there at the same time)
+                  annotation_text="summer residents = residents",
                   annotation_position="top right")
-    return style_figure(fig, "Summer residents (estimate from cottage owners, 2024)")
+    return style_figure(fig, "Summer residents (2024 estimate)")
 
 
 @callback(Output("traffic", "figure"), Input("road", "value"))
 def draw_traffic(road):
-    """Chart 6: calendar heatmap of cars leaving / returning to Helsinki."""
+    """Chart 6: calendar heatmap of vehicles leaving / returning to Helsinki."""
     data = traffic[traffic["road"] == road]
     net = data.pivot(index="weekday", columns="week", values="net")
     leaving = data.pivot(index="weekday", columns="week", values="leaving")
@@ -486,8 +503,8 @@ def draw_traffic(road):
     biggest = np.percentile(net.abs().values, 95)
     fig = px.imshow(
         net, x=list(net.columns), y=WEEKDAYS, aspect="auto",
-        # diverging scale (ColorBrewer BrBG): blue-green = more cars leaving,
-        # brown = more cars coming back, white = balanced. Not red/blue,
+        # diverging scale (ColorBrewer BrBG): blue-green = more vehicles leaving,
+        # brown = more vehicles coming back, white = balanced. Not red/blue,
         # because red already means "selected" in the other charts.
         color_continuous_scale="BrBG",
         color_continuous_midpoint=0,
@@ -495,8 +512,8 @@ def draw_traffic(road):
     )
     fig.update_traces(
         customdata=np.dstack([leaving.values, returning.values]),
-        hovertemplate="Week %{x}, %{y}<br>Leaving Helsinki: %{customdata[0]:,.0f} cars"
-                      "<br>Coming back: %{customdata[1]:,.0f} cars<extra></extra>",
+        hovertemplate="Week %{x}, %{y}<br>Leaving Helsinki: %{customdata[0]:,.0f} vehicles"
+                      "<br>Coming back: %{customdata[1]:,.0f} vehicles<extra></extra>",
     )
     fig.add_annotation(
         x=25, y=0, yref="paper",
@@ -513,11 +530,11 @@ def draw_traffic(road):
                                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
 
     fig.update_layout(coloraxis_colorbar=dict(
-        title="More cars", len=1, thickness=10,
+        title="More vehicles", len=1, thickness=10,
         # say in words what the two ends of the colour scale mean
         # (the exact numbers are in the hover box of every cell)
         tickvals=[-biggest, biggest], ticktext=["coming<br>back", "leaving"]))
-    fig = style_figure(fig, "Traffic out of and back into Helsinki (average 2023-2025)")
+    fig = style_figure(fig, "Vehicles out of and back into Helsinki (average 2023-2025)")
     fig.update_xaxes(title=None)
     # all seven weekday names (Plotly would otherwise skip some when the chart is small)
     fig.update_yaxes(showgrid=False, title=None, tickmode="array", tickvals=WEEKDAYS,
@@ -540,6 +557,9 @@ def draw_bars(period_range, heats, selected):
     if selected is not None:
         data = data[data["code"] == selected]
     data = data.groupby(["built", "heat"], as_index=False)["buildings"].sum()
+    if data.empty:  # e.g. a small municipality has no cottages of this kind
+        return empty_figure(f"When were the cottages built? ({name_of(selected)})",
+                            "No cottages match these filters")
 
     data = data.sort_values(["built", "buildings"], ascending=[True, False])
     data["base"] = data.groupby("built")["buildings"].cumsum() - data["buildings"]
@@ -571,21 +591,27 @@ def draw_bars(period_range, heats, selected):
 def draw_size(period_range, heats, selected):
     """Chart 4: average floor area of a cottage by year of construction."""
     if not heats:
-        return empty_figure("Average size of a cottage by year of construction")
+        return empty_figure("Average cottage size by construction period")
     data = filter_cottages(period_range, heats)
+    first, last = period_range
+    chosen_periods = PERIODS[first:last + 1]
 
-    finland = data.groupby("built", as_index=False)[["buildings", "floor_area"]].sum()
-    finland["area"] = "Finland"
-    lines = [finland]
+    def one_line(df, name):
+        """Average size per period. A period without cottages stays empty (NaN),
+        so the line has a gap there instead of jumping over it."""
+        sums = df.groupby("built")[["buildings", "floor_area"]].sum()
+        sums = sums.reindex(chosen_periods).reset_index()
+        sums["area"] = name
+        return sums
+
+    lines = [one_line(data, "Finland")]
     if selected is not None:
-        local = data[data["code"] == selected]
-        local = local.groupby("built", as_index=False)[["buildings", "floor_area"]].sum()
-        local["area"] = name_of(selected)
-        lines.append(local)
+        lines.append(one_line(data[data["code"] == selected], name_of(selected)))
     lines = pd.concat(lines, ignore_index=True)
     lines["avg_size"] = lines["floor_area"] / lines["buildings"]
-    lines["order"] = lines["built"].map(PERIODS.index)
-    lines = lines.sort_values("order")
+    if lines["avg_size"].isna().all():
+        return empty_figure("Average cottage size by construction period",
+                            "No cottages match these filters")
 
     line_colors = {"Finland": DATA_BLUE}
     if selected is not None:
@@ -609,14 +635,20 @@ def draw_size(period_range, heats, selected):
     finland = lines[lines["area"] == "Finland"]
     smallest = finland.loc[finland["avg_size"].idxmin()]
     largest = finland.loc[finland["avg_size"].idxmax()]
-    fig.add_annotation(x=smallest["built"], y=smallest["avg_size"],
-                       text=f"smallest: {smallest['avg_size']:.0f} m²",
-                       showarrow=True, arrowhead=0, ax=0, ay=28)    # 28 px below
-    fig.add_annotation(x=largest["built"], y=largest["avg_size"],
-                       text=f"largest: {largest['avg_size']:.0f} m²",
-                       showarrow=True, arrowhead=0, ax=-30, ay=-22, xanchor="right")
+    if smallest["built"] == largest["built"]:
+        # only one period chosen: one label instead of "smallest" and "largest"
+        fig.add_annotation(x=largest["built"], y=largest["avg_size"],
+                           text=f"{largest['avg_size']:.0f} m²",
+                           showarrow=True, arrowhead=0, ax=0, ay=-22)
+    else:
+        fig.add_annotation(x=smallest["built"], y=smallest["avg_size"],
+                           text=f"smallest: {smallest['avg_size']:.0f} m²",
+                           showarrow=True, arrowhead=0, ax=0, ay=28)    # 28 px below
+        fig.add_annotation(x=largest["built"], y=largest["avg_size"],
+                           text=f"largest: {largest['avg_size']:.0f} m²",
+                           showarrow=True, arrowhead=0, ax=-30, ay=-22, xanchor="right")
 
-    fig = style_figure(fig, "Average size of a cottage by year of construction")
+    fig = style_figure(fig, "Average cottage size by construction period")
     fig.update_xaxes(tickvals=PERIODS, ticktext=PERIOD_TICKS, tickangle=0,
                      tickfont_size=10, title=None)
     # a legend only when there are two lines (Finland + the selected municipality)
@@ -686,7 +718,10 @@ def draw_growth(selected):
 
     fig.add_vline(x=2019.5, line_dash="dot", line_color="#999999",
                   annotation_text="break in statistics", annotation_position="top left")
-    fig = style_figure(fig, "Regional cottage growth since 2005 (2005 = 100)")
+    fig = style_figure(fig, "Cottage growth by region since 2005")
+    # fixed x axis 2005-2025: otherwise Plotly makes room for the region names
+    # inside the chart and the axis runs on to 2080. The names go in the right margin.
+    fig.update_xaxes(range=[2004.5, 2025.5])
     fig.update_layout(margin=dict(r=115))
     return fig
 
@@ -694,6 +729,19 @@ def draw_growth(selected):
 # ---------------------------------------------------------------------------
 # Start the app and open it in the browser
 # ---------------------------------------------------------------------------
+def free_port():
+    """Port 8050, or another free port if 8050 is already used (e.g. by a dashboard
+    that is still running), so the app never fails to start."""
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", 8050)) != 0:  # nobody answers on 8050 -> free
+            return 8050
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))  # port 0 = let Windows pick any free port
+        return s.getsockname()[1]
+
+
 if __name__ == "__main__":
-    Timer(1, lambda: webbrowser.open("http://127.0.0.1:8050")).start()
-    app.run(debug=False, port=8050)
+    port = free_port()
+    print(f"Dashboard: http://127.0.0.1:{port}  (close this window to stop it)")
+    Timer(1, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+    app.run(debug=False, port=port)
