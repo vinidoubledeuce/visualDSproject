@@ -38,13 +38,17 @@ in the browser. Zip it before uploading to TUWEL (TUWEL does not accept EXE file
 | Chart | Question | Interaction |
 |---|---|---|
 | Choropleth map of municipalities | Where are the cottages? | zoom (mouse wheel), pan, hover, click = select |
-| Stacked bars: cottages by year of construction and heat source | When were they built? | follows filters and selection |
-| Line: average floor area by year of construction | How big are cottages from each construction period? | Finland vs. selected municipality |
+| Vertical stacked histogram by heat source | When were the cottages built? | hover for counts, filter sources, select a municipality |
+| Line chart: average floor area by construction period | How big are cottages from each construction period? | Finland vs. selected municipality |
 | Line: cottages per region 2005-2025 (2005 = 100) | Which regions are growing? | selected region highlighted |
-| Scatter: residents vs. summer residents per 100 residents (2024) | Rural vs. urban: where are there as many summer residents as residents? | hover, click = select |
-| Calendar heatmap: cars leaving minus cars returning to Helsinki, per weekday and week (average 2023-2025) | When does the migration happen during the year? | road selector, hover |
+| Scatter: summer residents per 100 permanent residents (2024) | Rural vs. urban: where are there as many summer residents as residents? | logarithmic population axis, hover, click = select |
+| Calendar heatmap: vehicles leaving minus vehicles returning to Helsinki, per weekday and week (average 2023-2025) | When does the migration happen during the year? | road selector, hover |
 
 Filters (top row): year-of-construction range slider, heat-source tick boxes, map measure
 (cottages, cottages per 100 residents, or summer residents per 100 residents).
 Summer residents = household members of cottage owners living in another municipality
 (Statistics Finland estimate, not a count of people actually present).
+
+Construction periods vary in length. From 1921 onward, bar width represents years and height represents the number of cottages in the 2025 stock divided by the years in that period. Bar area represents the count. Hover for exact totals. The line shows mean floor area at each period midpoint. Select ≤1920 alone to see the earliest group. It has no known start year, so it is excluded from the timeline.
+
+The summer-resident chart uses 2024 for both axes. Each dot represents one municipality. Farther right means more permanent residents. Higher means more summer residents per 100 permanent residents. Cottage rates use the 2025 population to match the building stock.

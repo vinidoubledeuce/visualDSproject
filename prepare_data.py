@@ -7,7 +7,7 @@ Sources:
   - Statistics Finland (PxWeb API), table 15er: buildings by municipality,
     year of construction and heat source (2025)
   - Statistics Finland, table 15f7: buildings by region, 2005-2025
-  - Statistics Finland, table 11ra: population by municipality (2025)
+  - Statistics Finland, table 11ra: population by municipality (2024 and 2025)
   - Statistics Finland geoserver: municipality and region borders
     (based on National Land Survey of Finland data)
 """
@@ -165,7 +165,7 @@ cottages = cottages.groupby(
 cottages.to_csv("data/cottages.csv", index=False)
 
 # ---------------------------------------------------------------------------
-# 3) Permanent population per municipality (31 Dec 2025)
+# 3) Permanent population for summer estimates (2024) and cottage stock (2025)
 # ---------------------------------------------------------------------------
 print("Downloading population ...")
 population = get_table(
@@ -173,15 +173,14 @@ population = get_table(
     {
         "alue_23_20260101": area_codes,
         "contentscode": ["vaerak-vaesto"],
-        "timeperiod_y": ["2025"],
+        "timeperiod_y": ["2024", "2025"],
     },
 )
-population = pd.DataFrame(
-    {
-        "code": population["alue_23_20260101_code"].str[2:],
-        "population": population["vaerak-vaesto"],
-    }
-)
+population["code"] = population["alue_23_20260101_code"].str[2:]
+population = population.pivot(index="code", columns="timeperiod_y", values="vaerak-vaesto")
+population = population.rename(columns={"2025": "population", "2024": "population_2024"})
+population = population.reindex([code[2:] for code in area_codes]).reset_index()
+population = population[["code", "population", "population_2024"]]
 population.to_csv("data/population.csv", index=False)
 
 # ---------------------------------------------------------------------------

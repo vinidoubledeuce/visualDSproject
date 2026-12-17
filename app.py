@@ -5,6 +5,9 @@ Run it with:  python app.py
 It opens the dashboard in the browser (http://127.0.0.1:8050).
 The data in data/ is created by prepare_data.py.
 """
+if __name__ == "__main__":
+    print("Loading the Finnish cottage dashboard... Please keep this window open.", flush=True)
+
 import json
 import os
 import socket
@@ -41,6 +44,12 @@ municipalities = cottages[["code", "municipality", "region"]].drop_duplicates()
 municipalities = municipalities.merge(population, on="code")
 municipalities = municipalities.merge(summer, on="code", how="left")
 
+# The published rate rounds to one decimal, even for small positive counts.
+municipalities["summer_rate_label"] = [
+    "Under 0.1" if rate == 0 and count > 0 else f"{rate:.1f}"
+    for rate, count in zip(municipalities["summer_per_100"], municipalities["summer_residents"])
+]
+
 # road traffic per hour on two highways, 2023-2025 (made by prepare_traffic.py)
 hourly = pd.read_csv(data_file("traffic_hourly.csv"), parse_dates=["date"])
 daily = hourly.groupby(["road", "date"], as_index=False)[["leaving", "returning"]].sum()
@@ -70,9 +79,13 @@ over_time["index"] = over_time["buildings"] / over_time["buildings_2005"] * 100
 # "-1920" = built in 1920 or earlier (as in the Statistics Finland table)
 PERIODS = ["-1920", "1921-39", "1940-59", "1960s", "1970s",
            "1980s", "1990s", "2000s", "2010s", "2020-25"]
-# axis labels for the periods: long ones on two lines, so they fit without turning sideways
-PERIOD_TICKS = ["-1920", "1921<br>-39", "1940<br>-59", "'60s", "'70s",
-                "'80s", "'90s", "'00s", "'10s", "2020<br>-25"]
+PERIOD_LABELS = ["≤1920", "1921–1939", "1940–1959", "1960s", "1970s",
+                 "1980s", "1990s", "2000s", "2010s", "2020–2025"]
+PERIOD_NAMES = dict(zip(PERIODS, PERIOD_LABELS))
+# Half-open intervals. Statistics Finland gives no start year for the first group.
+YEAR_EDGES = [1921, 1940, 1960, 1970, 1980, 1990, 2000, 2010, 2020, 2026]
+YEAR_SPANS = dict(zip(PERIODS[1:], zip(YEAR_EDGES, YEAR_EDGES[1:])))
+TRAFFIC_COLORS = px.colors.diverging.BrBG
 
 # Every colour has ONE meaning in the whole dashboard:
 #   blue  = Finland / the data itself (the map uses light-to-dark blue too)
@@ -165,20 +178,22 @@ def color_label(heat):
     square = html.Span(style={"display": "inline-block", "width": "11px", "height": "11px",
                               "background": HEAT_COLORS[heat], "marginRight": "4px",
                               "borderRadius": "2px", "verticalAlign": "-1px"})
-    return html.Span([square, heat])
+    short = {"Wood / peat": "Wood", "Other or unknown": "Other / unknown"}
+    tip = "Includes peat in Statistics Finland’s data" if heat == "Wood / peat" else heat
+    return html.Span([square, short.get(heat, heat)], title=tip)
 
 
-def style_figure(fig, title):
+def style_figure(fig, title, font=13):
     """Same simple look for every chart: white background, light grid, small margins."""
     fig.update_layout(
-        title=dict(text=title, font=dict(size=14)),
-        font=dict(family="Arial", size=12, color=TEXT),
+        title=dict(text=title, font=dict(size=font+2)),
+        font=dict(family="Arial", size=font, color=TEXT),
         plot_bgcolor="white",
         paper_bgcolor="white",
         margin=dict(l=50, r=15, t=35, b=35),
         legend_title_text="",
         dragmode=False,  # dragging the mouse does nothing (no box zoom / box select)
-        hoverlabel=dict(bgcolor="white", font_size=12, font_family="Arial"),
+        hoverlabel=dict(bgcolor="white", font_size=font+1, font_family="Arial"),
     )
     # fixedrange=True: the axes cannot be zoomed or moved
     fig.update_xaxes(showgrid=False, linecolor="#999999", fixedrange=True)
@@ -189,10 +204,10 @@ def style_figure(fig, title):
 # ---------------------------------------------------------------------------
 # Layout
 # ---------------------------------------------------------------------------
-# minHeight 0: lets a card shrink to the space the grid gives it (otherwise a
-# chart could push the card taller than its grid row)
+# Allow both dimensions to shrink on resize. Otherwise the other charts keep
+# their old pixel widths and squeeze the map out of the first column.
 CARD = {"background": "white", "border": "1px solid #e3e3e3", "borderRadius": "6px",
-        "padding": "6px", "minHeight": "0"}
+        "padding": "6px", "minHeight": "0", "minWidth": "0"}
 # a chart fills its whole card
 FILL = {"height": "100%"}
 
@@ -211,6 +226,10 @@ app.index_string = """<!DOCTYPE html>
     <title>{%title%}</title>
     {%favicon%}
     {%css%}
+    <style>
+        /* The flex gap already separates options. Remove Dash's extra inline margin. */
+        #heats label { margin: 0; padding: 0; }
+    </style>
 </head>
 <body style="margin: 0; background: #f4f5f7">
     {%app_entry%}
@@ -219,41 +238,45 @@ app.index_string = """<!DOCTYPE html>
         {%scripts%}
         {%renderer%}
     </footer>
-    <script>
-        window.addEventListener("wheel", function (event) {
-            if (event.ctrlKey) { event.preventDefault(); }
-        }, {passive: false});
-    </script>
 </body>
 </html>"""
 
 controls = html.Div(
     # flexShrink 0: the filter box keeps its height on a small screen
-    style={**CARD, "display": "flex", "gap": "40px", "alignItems": "center",
-           "padding": "10px 20px", "flexShrink": "0"},
+    # Fit the middle column to the options and share the remaining width
+    # between the slider and dropdown, with the same gap on either side.
+    style={**CARD, "display": "flex", "gap": "clamp(26px, 2.3vw, 84px)", "alignItems": "flex-start",
+           "padding": "8px clamp(20px, 1.5vw, 44px)", "flexShrink": "0"},
     children=[
-        html.Div(style={"flex": "4"}, children=[
-            html.B("Year of construction"),
+        html.Div(style={"flex": "4", "paddingBottom": "clamp(16px, 1.1vw, 30px)"}, children=[
+            html.Div([html.B("Construction period"),
+                      html.Span(id="period-label", style={"color": "#18549b", "fontWeight": "bold"})],
+                     style={"display": "flex", "justifyContent": "space-between", "marginBottom": "5px"}),
             dcc.RangeSlider(
                 id="years", min=0, max=len(PERIODS) - 1, step=1,
                 value=[0, len(PERIODS) - 1],
-                # small labels, so the ten periods don't run into each other
-                marks={i: {"label": label, "style": {"fontSize": "10px"}}
-                       for i, label in enumerate(PERIODS)},
+                marks={i: {"label": label.replace("–", "\n–"),
+                           "style": {"fontSize": "clamp(14px, 0.9vw, 25px)", "color": "#334155", "whiteSpace": "pre", "textAlign": "center",
+                                     "lineHeight": "1.12"}}
+                       for i, label in enumerate(PERIOD_LABELS)},
+                dots=True,
                 allow_direct_input=False,
             ),
         ]),
-        html.Div(style={"flex": "3"}, children=[
+        html.Div(style={"flex": "0 1 max-content", "minWidth": "0"}, children=[
             html.B("Heat source"),
             # each tick box shows the colour of its heat source in the bar chart,
             # so the filter is also the legend (the bar chart needs no legend)
             dcc.Checklist(
                 id="heats", value=HEATS, inline=True,
                 options=[{"label": color_label(heat), "value": heat} for heat in HEATS],
-                inputStyle={"marginRight": "4px", "marginLeft": "12px"},
+                style={"display": "flex", "flexWrap": "wrap", "gap": "6px clamp(8px, 0.65vw, 18px)",
+                       "marginTop": "clamp(9px, 0.6vw, 18px)", "fontSize": "clamp(14px, 1.05vw, 25px)"},
+                labelStyle={"whiteSpace": "nowrap", "display": "inline-flex", "alignItems": "center"},
+                inputStyle={"margin": "0 2px 0 0"},
             ),
         ]),
-        html.Div(style={"flex": "2"}, children=[
+        html.Div(style={"flex": "2.2", "minWidth": "0"}, children=[
             html.B("Show on map"),
             # a dropdown takes one line, three radio buttons took three
             dcc.Dropdown(
@@ -264,10 +287,6 @@ controls = html.Div(
                           "value": "summer_per_100"}],
                 value="per_100",
             ),
-        ]),
-        html.Div(children=[
-            html.Div(id="selected-text", style={"marginBottom": "4px"}),
-            html.Button("Clear selection", id="reset", style={"display": "none"}),
         ]),
     ],
 )
@@ -283,7 +302,8 @@ charts = html.Div(
            "flex": "1", "minHeight": "430px"},
     children=[
         # the map is in the first column and spans both rows
-        html.Div(dcc.Graph(id="map", style=FILL, config=MAP_CONFIG),
+        html.Div(dcc.Graph(id="map", style=FILL, config=MAP_CONFIG, responsive=True),
+                 id="map-card",
                  style={**CARD, "gridRow": "span 2"}),
         # row 1
         html.Div(dcc.Graph(id="summer", style=FILL, config=CHART_CONFIG), style=CARD),
@@ -297,7 +317,18 @@ charts = html.Div(
                         "flexDirection": "column"}, children=[
             dcc.RadioItems(id="road", options=ROADS, value=ROADS[0], inline=True,
                            inputStyle={"marginRight": "4px", "marginLeft": "12px"},
-                           style={"fontSize": "13px"}),
+                           style={"fontSize": "clamp(13px, 0.85vw, 24px)"}),
+            html.Div([
+                html.Div([html.B("Vehicle flow near Helsinki"),
+                          html.Div("Daily averages, 2023–2025", style={"fontSize": "clamp(13px, 0.82vw, 24px)"})]),
+                html.Div([
+                    html.Div(style={"height": "9px", "borderRadius": "3px",
+                                    "background": "linear-gradient(to right, " + ", ".join(TRAFFIC_COLORS) + ")"}),
+                    html.Div([html.Span("More entering"), html.Span("Balanced"), html.Span("More leaving")],
+                             style={"display": "flex", "justifyContent": "space-between", "marginTop": "3px"}),
+                ], style={"width": "55%", "fontSize": "clamp(13px, 0.85vw, 24px)"}),
+            ], style={"display": "flex", "alignItems": "center", "justifyContent": "space-between",
+                      "margin": "3px 12px 0", "fontSize": "clamp(14px, 0.9vw, 25px)"}),
             dcc.Graph(id="traffic", style={"flex": "1", "minHeight": "0"},
                       config=CHART_CONFIG),
         ]),
@@ -308,38 +339,38 @@ charts = html.Div(
 # title, filters and summary take what they need, the charts get the rest (flex 1).
 # So the dashboard always fits on one screen, on a laptop and on a big monitor.
 app.layout = html.Div(
-    style={"fontFamily": "Arial", "color": TEXT, "background": "#f4f5f7",
+    style={"fontFamily": "Arial", "fontSize": "clamp(16px, 1vw, 26px)", "color": TEXT, "background": "#f4f5f7",
            "padding": "8px 16px", "height": "100vh", "boxSizing": "border-box",
            "display": "flex", "flexDirection": "column", "gap": "6px"},
     children=[
-        html.Div([
-            html.H2("The Great Finnish \"Mökki\" Migration",
-                    style={"margin": "0", "display": "inline", "marginRight": "12px"}),
-            html.Span("Almost half a million Finnish summer cottages: "
-                      "where are they, who are the summer residents, and how did they change?"),
+        html.Div(style={"display": "flex", "alignItems": "center", "gap": "12px"}, children=[
+            html.H2('The Great Finnish "Mökki" Migration', style={"margin": "0", "marginRight": "auto"}),
+            html.Div(id="selected-text"),
+            html.Button("Clear selection", id="reset", style={"display": "none"}),
         ]),
         controls,
         html.Div(style={"display": "flex", "justifyContent": "space-between",
-                        "fontSize": "14px", "margin": "0 4px"}, children=[
+                        "fontSize": "clamp(14px, 0.9vw, 25px)", "margin": "0 4px"}, children=[
             # one line that says what is shown right now -> every filter change is visible here
             html.Div(id="summary"),
-            html.Span("Filters change the cottage map, the bars and the size chart. "
-                      "Click a municipality on the map or a dot to compare it with Finland.",
-                      style={"color": "#555555"}),
+            html.Span(id="selection-hint", role="status", style={"color": "#555555"}),
         ]),
         # no loading overlay around the charts: it greyed out ALL charts on every
         # filter change, even the ones that did not change (the charts are fast anyway)
         charts,
         html.P(
-            "Data: Statistics Finland (building stock 2025, population 2025, "
+            "Data: Statistics Finland (building stock 2025, population 2024–2025, "
             "summer residents 2024 from municipal key figures), "
             "road traffic counts: Fintraffic / Digitraffic (CC BY 4.0), "
             "borders based on National Land Survey of Finland. "
             "Cottages = '02 Free-time residential buildings'. "
             "Cottages with unknown year of construction (0.2 %) are not shown.",
-            style={"fontSize": "11px", "color": "#777777", "margin": "0"},
+            style={"fontSize": "clamp(12px, 0.76vw, 21px)", "color": "#777777", "margin": "0"},
         ),
         dcc.Store(id="selected", data=None),
+        dcc.Store(id="map-size"),
+        dcc.Store(id="chart-font", data=13),
+        dcc.Store(id="map-figure"),
     ],
 )
 
@@ -370,13 +401,27 @@ def select_municipality(map_click, summer_click, reset_clicks, currently_selecte
 @callback(
     Output("selected-text", "children"),
     Output("reset", "style"),
+    Output("selection-hint", "children"),
     Input("selected", "data"),
 )
 def show_selected(selected):
     """Show the selected municipality; the 'Clear selection' button only when one is selected."""
     if selected is None:
-        return "No municipality selected", {"display": "none"}
-    return ["Selected: ", html.B(name_of(selected))], {"display": "inline-block"}
+        return ("No municipality selected", {"display": "none"},
+                "Select a municipality on the map or scatterplot.")
+    return (["Selected: ", html.B(name_of(selected))], {"display": "inline-block"},
+            "Choose another municipality or clear the selection to return to Finland.")
+
+
+@callback(Output("period-label", "children"), Input("years", "value"))
+def period_label(period_range):
+    first, last = period_range
+    if first == last:
+        return PERIOD_LABELS[first]
+    if first == 0 and last == len(PERIODS) - 1:
+        return "All periods"
+    end = YEAR_EDGES[last] - 1
+    return f"Through {end}" if first == 0 else f"{PERIOD_LABELS[first][:4]}–{end}"
 
 
 @callback(
@@ -390,28 +435,81 @@ def show_summary(period_range, heats, selected):
     data = filter_cottages(period_range, heats)
     if selected is not None:
         data = data[data["code"] == selected]
-    first, last = period_range
-    if len(heats) == len(HEATS):
-        heat_text = "all heat sources"
-    elif len(heats) == 0:
-        heat_text = "no heat source ticked"
-    else:
-        heat_text = "heat source: " + ", ".join(heats)
-    return [
-        "Showing ", html.B(f"{data['buildings'].sum():,.0f} cottages"),
-        " in ", html.B(name_of(selected)),
-        f", built {PERIODS[first]} to {PERIODS[last]}, {heat_text}",
-    ]
+    hint = "Bar width = years covered. Hover for totals." if period_range[1] else "Built through 1920."
+    return [html.B(f"{data['buildings'].sum():,.0f} cottages"), " in ", html.B(name_of(selected)),
+            " · " + hint]
+
+
+# Measure the card's content box even when a wrapped header changes its height.
+app.clientside_callback(
+    """
+    function(id) {
+        const card = document.getElementById(id);
+        let timer, lastFont = 13;
+        const observer = new ResizeObserver(([entry]) => {
+            const {width, height} = entry.contentRect;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                dash_clientside.set_props("map-size", {data: [width, height]});
+                // Grow type with the available chart area, including after resizing.
+                const font = Math.max(13, Math.min(24, Math.round(
+                    Math.min(width / 26, height / 41))));
+                if (font !== lastFont) {
+                    lastFont = font;
+                    dash_clientside.set_props("chart-font", {data: font});
+                }
+            }, 80);
+        });
+        observer.observe(card);
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("map-size", "data"),
+    Input("map-card", "id"),
+)
+
+# Plotly normally clips Mercator maps to a square. Match the projected bounds
+# to the entire space between the title and legend, including the drag surface.
+app.clientside_callback(
+    """
+    function(fig, size) {
+        if (!fig || !size) return window.dash_clientside.no_update;
+        const {geo, margin} = fig.layout;
+        if (!geo) return fig;
+        const width = Math.max(1, size[0] - margin.l - margin.r);
+        const height = Math.max(1, size[1] - margin.t - margin.b);
+        const rad = Math.PI / 180;
+        const mercator = lat => Math.asinh(Math.tan(lat * rad)) / rad;
+        const latitude = y => Math.atan(Math.sinh(y * rad)) / rad;
+        const [west, south, east, north] = fig.layout.meta.bounds;
+        const lon = (west + east) / 2;
+        const lat = latitude((mercator(south) + mercator(north)) / 2);
+        const units = 1.05 * Math.max((east - west) / width,
+                                      (mercator(north) - mercator(south)) / height);
+        const dx = width * units / 2;
+        const dy = latitude(height * units / 2);
+        return {...fig, layout: {...fig.layout, geo: {...geo,
+            center: {lon, lat},
+            projection: {type: "mercator", rotation: {lon}, scale: 1},
+            lonaxis: {range: [-dx, dx]}, lataxis: {range: [-dy, dy]}
+        }}};
+    }
+    """,
+    Output("map", "figure"),
+    Input("map-figure", "data"),
+    Input("map-size", "data"),
+)
 
 
 @callback(
-    Output("map", "figure"),
+    Output("map-figure", "data"),
     Input("years", "value"),
     Input("heats", "value"),
     Input("map-measure", "value"),
     Input("selected", "data"),
+    Input("chart-font", "data"),
 )
-def draw_map(period_range, heats, measure, selected):
+def draw_map(period_range, heats, measure, selected, font=13):
     """Chart 1: choropleth map of the municipalities (zoom with the mouse wheel)."""
     # the summer-resident measure does not depend on the heat filter, so it is
     # still drawn when no heat source is ticked
@@ -436,17 +534,22 @@ def draw_map(period_range, heats, measure, selected):
         color_continuous_scale="Blues",
         range_color=[0, data[measure].quantile(0.95)],
         hover_name="municipality",
-        hover_data={"code": False, "region": True, "buildings": ":,.0f",
-                    "population": ":,.0f", "per_100": ":.1f",
-                    "summer_residents": ":,.0f", "owned_by_outsiders": ":.0f"},
-        labels={"buildings": "Cottages", "population": "Residents",
+        hover_data=({"code": False, "region": True, "population_2024": ":,.0f",
+                     "summer_residents": ":,.0f", "summer_per_100": False,
+                     "summer_rate_label": True,
+                     "owned_by_outsiders": ":.0f"} if measure == "summer_per_100" else
+                    {"code": False, "region": True, "buildings": ":,.0f",
+                     "population": ":,.0f", "per_100": ":.1f",
+                     "summer_residents": ":,.0f", "owned_by_outsiders": ":.0f"}),
+        labels={"buildings": "Cottages", "population": "Residents (2025)",
+                "population_2024": "Permanent residents (2024)",
                 "per_100": "Cottages per 100 residents", "region": "Region",
-                "summer_per_100": "Summer residents per 100 residents",
+                "summer_rate_label": "Summer residents per 100 permanent residents",
                 "summer_residents": "Summer residents (2024)",
                 "owned_by_outsiders": "% of cottages owned by non-locals"},
         custom_data=["code"],
     )
-    fig.update_geos(fitbounds="geojson", visible=False, projection_type="mercator")
+    fig.update_geos(visible=False, projection_type="mercator")
     fig.update_traces(
         marker_line_color=[HIGHLIGHT if c == selected else "white" for c in data["code"]],
         marker_line_width=[4 if c == selected else 0.3 for c in data["code"]],
@@ -457,43 +560,58 @@ def draw_map(period_range, heats, measure, selected):
                                               x=0.5, xanchor="center", y=0, yanchor="top"))
     fig.update_layout(uirevision="keep zoom")
     # the title says what the map shows right now
-    title = ("Where do many summer residents stay? (2024)" if measure == "summer_per_100"
+    title = ("Summer residents (2024)" if measure == "summer_per_100"
              else "Where are the cottages?")
     style_figure(fig, f"{title}<br>"
-                      "<span style='font-size:11px'>scroll to zoom, drag to move</span>")
-    fig.update_layout(margin=dict(l=5, r=5, t=50, b=70), dragmode="pan")
+                      f"<span style='font-size:{font}px'>scroll to zoom, drag to move</span>", font)
+    fig.update_layout(margin=dict(l=1, r=1, t=3.7*font, b=5*font+20, autoexpand=False),
+                      meta=dict(bounds=geojson["bbox"]), dragmode="pan")
     return fig
 
 
-@callback(Output("summer", "figure"), Input("selected", "data"))
-def draw_summer(selected):
+@callback(
+    Output("summer", "figure"),
+    Input("selected", "data"),
+    Input("chart-font", "data"),
+)
+def draw_summer(selected, font=13):
     """Chart 2: residents vs. summer residents per 100 residents (2024)."""
     data = municipalities[municipalities["summer_per_100"].notna()]
     data, colors, sizes = highlight_dots(data, selected)
 
     fig = px.scatter(
-        data, x="population", y="summer_per_100", log_x=True,
-        hover_name="municipality",
-        hover_data={"region": True, "population": ":,.0f",
-                    "summer_residents": ":,.0f", "summer_per_100": ":.0f"},
-        labels={"population": "Permanent residents 2025 (log scale)",
-                # short axis title (the chart title already says "summer residents")
-                "summer_per_100": "per 100 residents",
-                "summer_residents": "Summer residents", "region": "Region"},
-        custom_data=["code"],
+        data, x="population_2024", y="summer_per_100", log_x=True,
+        custom_data=["code", "municipality", "region", "summer_residents", "summer_rate_label"],
     )
-    fig.update_traces(marker=dict(color=colors, size=sizes, opacity=0.85,
-                                  line=dict(color="white", width=1)))
+    sizes = [round(size * font / 13) for size in sizes]
+    fig.update_traces(
+        marker=dict(color=colors, size=sizes, opacity=0.85,
+                    line=dict(color="white", width=1)),
+        hovertemplate=(
+            "<b>%{customdata[1]}</b>, %{customdata[2]}<br>"
+            "Permanent residents: %{x:,.0f}<br>"
+            "Summer residents (est.): %{customdata[3]:,.0f}<br>"
+            "<b>%{customdata[4]}</b> summer residents per 100<br>"
+            "permanent residents<extra></extra>"
+        ),
+    )
     fig.add_hline(y=100, line_dash="dot", line_color="#777777",
-                  # 100 = as many summer residents as permanent residents
-                  # (we don't know if they are all there at the same time)
-                  annotation_text="summer residents = residents",
-                  annotation_position="top right")
-    return style_figure(fig, "Summer residents (2024 estimate)")
+                  annotation_text="Equal numbers", annotation_position="top right")
+    style_figure(fig, "Summer residents per 100<br>permanent residents (2024)", font)
+    fig.update_xaxes(title="Permanent residents", tickmode="array",
+                     tickvals=[100, 1000, 10000, 100000, 1000000],
+                     ticktext=["100", "1k", "10k", "100k", "1M"], title_standoff=6)
+    fig.update_yaxes(title=None, dtick=100)
+    fig.update_layout(margin=dict(l=3*font, r=2*font, t=3.8*font, b=3.3*font))
+    return fig
 
 
-@callback(Output("traffic", "figure"), Input("road", "value"))
-def draw_traffic(road):
+@callback(
+    Output("traffic", "figure"),
+    Input("road", "value"),
+    Input("chart-font", "data"),
+)
+def draw_traffic(road, font=13):
     """Chart 6: calendar heatmap of vehicles leaving / returning to Helsinki."""
     data = traffic[traffic["road"] == road]
     net = data.pivot(index="weekday", columns="week", values="net")
@@ -506,22 +624,23 @@ def draw_traffic(road):
         # diverging scale (ColorBrewer BrBG): blue-green = more vehicles leaving,
         # brown = more vehicles coming back, white = balanced. Not red/blue,
         # because red already means "selected" in the other charts.
-        color_continuous_scale="BrBG",
+        color_continuous_scale=TRAFFIC_COLORS,
         color_continuous_midpoint=0,
         range_color=[-biggest, biggest],
     )
     fig.update_traces(
         customdata=np.dstack([leaving.values, returning.values]),
         hovertemplate="Week %{x}, %{y}<br>Leaving Helsinki: %{customdata[0]:,.0f} vehicles"
-                      "<br>Coming back: %{customdata[1]:,.0f} vehicles<extra></extra>",
+                      "<br>Entering Helsinki: %{customdata[1]:,.0f} vehicles<br>"
+                      "Net outbound: %{z:+,.0f} vehicles<extra></extra>",
     )
     fig.add_annotation(
         x=25, y=0, yref="paper",
         text="<b>Midsummer</b>",
         showarrow=True, arrowhead=2, arrowsize=0.8, arrowwidth=1.2,
         arrowcolor="#333333",
-        ax=0, ay=18,
-        font=dict(size=11, color="#333333"),
+        ax=0, ay=font+2,
+        font=dict(size=font, color="#333333"),
     )
     fig.update_xaxes(
         side="top",
@@ -529,17 +648,36 @@ def draw_traffic(road):
                      ticktext=["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
 
-    fig.update_layout(coloraxis_colorbar=dict(
-        title="More vehicles", len=1, thickness=10,
-        # say in words what the two ends of the colour scale mean
-        # (the exact numbers are in the hover box of every cell)
-        tickvals=[-biggest, biggest], ticktext=["coming<br>back", "leaving"]))
-    fig = style_figure(fig, "Vehicles out of and back into Helsinki (average 2023-2025)")
+    fig = style_figure(fig, "", font)
+    fig.update_layout(coloraxis_showscale=False)
     fig.update_xaxes(title=None)
     # all seven weekday names (Plotly would otherwise skip some when the chart is small)
     fig.update_yaxes(showgrid=False, title=None, tickmode="array", tickvals=WEEKDAYS,
-                     tickfont_size=10)
-    fig.update_layout(margin=dict(t=60, b=35))
+                     tickfont_size=font)
+    fig.update_layout(margin=dict(l=3*font, r=font, t=1.45*font, b=1.8*font))
+    return fig
+
+
+def time_axis(fig, period_range, title, note, font):
+    """Align the histogram boundaries and the period midpoints on one year scale."""
+    first, last = period_range
+    start, stop = YEAR_EDGES[max(0, first - 1)], YEAR_EDGES[last]
+    periods = PERIODS[max(1, first):last + 1]
+    ticks = [sum(YEAR_SPANS[key]) / 2 for key in periods]
+    labels = [PERIOD_NAMES[key] for key in periods]
+    crowded = len(periods) >= 4
+    if crowded:
+        labels = [key.replace("-", "–") for key in periods]
+    style_figure(fig, title, font)
+    fig.update_layout(showlegend=False, margin=dict(l=3.25*font, r=1.2*font, t=(3.6 if note else 2.4)*font, b=4.55*font if crowded else 2.2*font),
+                      title=dict(x=0.035, y=0.98, yanchor="top", pad=dict(t=0)))
+    if note:
+        fig.add_annotation(text=note, x=0, y=1, xref="paper", yref="paper",
+                           xanchor="left", yanchor="bottom", yshift=3, showarrow=False,
+                           font=dict(size=font, color="#334155"))
+    fig.update_xaxes(range=[start, stop], tickmode="array", tickvals=ticks, ticktext=labels,
+                     tickangle=-60 if crowded else 0, title=None, tickfont_size=font+1)
+    fig.update_yaxes(title=None, rangemode="tozero", nticks=5)
     return fig
 
 
@@ -548,38 +686,55 @@ def draw_traffic(road):
     Input("years", "value"),
     Input("heats", "value"),
     Input("selected", "data"),
+    Input("chart-font", "data"),
 )
-def draw_bars(period_range, heats, selected):
-    """Chart 3: how many cottages were built in each period, split by heat source."""
+def draw_bars(period_range, heats, selected, font=13):
+    """Bar area is the number of surviving cottages in a construction period."""
+    title = "Cottages per construction year"
     if not heats:
-        return empty_figure("When were the cottages built?")
+        return empty_figure(title)
     data = filter_cottages(period_range, heats)
     if selected is not None:
         data = data[data["code"] == selected]
     data = data.groupby(["built", "heat"], as_index=False)["buildings"].sum()
-    if data.empty:  # e.g. a small municipality has no cottages of this kind
-        return empty_figure(f"When were the cottages built? ({name_of(selected)})",
-                            "No cottages match these filters")
-
-    data = data.sort_values(["built", "buildings"], ascending=[True, False])
-    data["base"] = data.groupby("built")["buildings"].cumsum() - data["buildings"]
-
-    fig = px.bar(
-        data, x="built", y="buildings", color="heat", base="base",
-        category_orders={"built": PERIODS, "heat": HEATS},
-        color_discrete_map=HEAT_COLORS,
-        hover_data={"base": False, "buildings": ":,.0f"},
-        labels={"built": "Year of construction", "buildings": "Cottages",
-                "heat": "Heat source"},
-    )
-    fig.update_traces(marker_line_color="white", marker_line_width=1, opacity=1)
-    # no legend: the colours are shown in the heat-source tick boxes at the top
-    fig.update_layout(bargap=0.15, barmode="overlay", showlegend=False)
-    fig = style_figure(fig, f"When were the cottages built? ({name_of(selected)})")
-    # flat (not sideways) period labels, long ones on two lines
-    fig.update_xaxes(tickvals=PERIODS, ticktext=PERIOD_TICKS, tickangle=0,
-                     tickfont_size=10, title=None)
-    return fig
+    if data.empty:
+        return empty_figure(title, "No cottages match these filters")
+    if period_range[1] == 0:
+        fig = px.bar(data, x="built", y="buildings", color="heat", color_discrete_map=HEAT_COLORS,
+                     category_orders={"heat": HEATS}, labels={"buildings": "Cottages"})
+        fig.update_xaxes(title=None, tickvals=["-1920"], ticktext=["≤1920"])
+        fig.update_traces(hovertemplate="≤1920 · %{y:,.0f} cottages")
+        fig.update_layout(showlegend=False, barmode="stack", bargap=0.55)
+        return style_figure(fig, "Cottages built through 1920", font)
+    note = None if period_range[0] == 0 else "Average within each period"
+    data = data[data["built"].isin(YEAR_SPANS)].copy()
+    if data.empty:
+        return empty_figure(title, "No matches after 1920")
+    data["years"] = data["built"].map(lambda k: YEAR_SPANS[k][1] - YEAR_SPANS[k][0])
+    data["mid"] = data["built"].map(lambda k: sum(YEAR_SPANS[k]) / 2)
+    data["period"] = data["built"].map(PERIOD_NAMES)
+    data["total"] = data.groupby("built")["buildings"].transform("sum")
+    data["annual"] = data["buildings"] / data["years"]
+    fig = px.bar(data, x="mid", y="annual", color="heat", orientation="v",
+                 category_orders={"heat": HEATS}, color_discrete_map=HEAT_COLORS,
+                 custom_data=["period", "years", "buildings", "heat", "total"])
+    for trace in fig.data:
+        trace.width = [row[1] for row in trace.customdata]
+    fig.update_traces(marker_line_width=0.65, marker_line_color="white",
+                      hovertemplate="<b>%{customdata[0]} · %{customdata[3]}</b><br>"
+                      "%{customdata[2]:,.0f} cottages over %{customdata[1]} years<br>"
+                      "%{y:,.1f} per year<br>All selected sources: %{customdata[4]:,.0f}<extra></extra>")
+    # Draw once above every shared edge to avoid subpixel seams disappearing
+    # when Plotly rounds adjacent SVG rectangles to the same screen pixel.
+    heights = data.groupby("built")["annual"].sum()
+    for left, right in zip(PERIODS[1:], PERIODS[2:]):
+        if left in heights and right in heights:
+            edge = YEAR_SPANS[left][1]
+            fig.add_shape(type="line", x0=edge, x1=edge, y0=0,
+                          y1=max(heights[left], heights[right]),
+                          line=dict(color="white", width=2), layer="above")
+    fig.update_layout(barmode="stack", bargap=0)
+    return time_axis(fig, period_range, title, note, font)
 
 
 @callback(
@@ -587,80 +742,64 @@ def draw_bars(period_range, heats, selected):
     Input("years", "value"),
     Input("heats", "value"),
     Input("selected", "data"),
+    Input("chart-font", "data"),
 )
-def draw_size(period_range, heats, selected):
-    """Chart 4: average floor area of a cottage by year of construction."""
+def draw_size(period_range, heats, selected, font=13):
+    """Plot averages at period midpoints, preserving gaps for missing values."""
+    title = "Average floor area (m²)"
     if not heats:
-        return empty_figure("Average cottage size by construction period")
+        return empty_figure(title)
     data = filter_cottages(period_range, heats)
     first, last = period_range
-    chosen_periods = PERIODS[first:last + 1]
-
-    def one_line(df, name):
-        """Average size per period. A period without cottages stays empty (NaN),
-        so the line has a gap there instead of jumping over it."""
-        sums = df.groupby("built")[["buildings", "floor_area"]].sum()
-        sums = sums.reindex(chosen_periods).reset_index()
-        sums["area"] = name
-        return sums
-
-    lines = [one_line(data, "Finland")]
+    groups = [("Finland", data)]
     if selected is not None:
-        lines.append(one_line(data[data["code"] == selected], name_of(selected)))
-    lines = pd.concat(lines, ignore_index=True)
-    lines["avg_size"] = lines["floor_area"] / lines["buildings"]
-    if lines["avg_size"].isna().all():
-        return empty_figure("Average cottage size by construction period",
-                            "No cottages match these filters")
+        local = data[data["code"] == selected]
+        if local.empty:
+            return empty_figure(title, "No cottages match these filters")
+        groups.append((name_of(selected), local))
+        title = f"Mean m²   <span style='color:{DATA_BLUE}'>● Finland</span>   <span style='color:{HIGHLIGHT}'>● Selected</span>"
 
-    line_colors = {"Finland": DATA_BLUE}
-    if selected is not None:
-        line_colors[name_of(selected)] = HIGHLIGHT
-
-    fig = px.line(
-        lines, x="built", y="avg_size", color="area", markers=True,
-        category_orders={"built": PERIODS},
-        color_discrete_map=line_colors,
-        hover_data={"buildings": ":,.0f", "avg_size": ":.0f"},
-        labels={"built": "Year of construction", "avg_size": "Average floor area (m²)",
-                "buildings": "Cottages", "area": ""},
-    )
-    fig.update_traces(line_width=2, marker_size=8)
-    # start at 0 and leave room above the highest point for its label
-    fig.update_yaxes(range=[0, lines["avg_size"].max() * 1.3])
-
-    # label the smallest and the largest average size of the Finland line.
-    # The label hangs on a short line (arrow) below / above the point, so it does
-    # not sit on top of the chart line.
-    finland = lines[lines["area"] == "Finland"]
-    smallest = finland.loc[finland["avg_size"].idxmin()]
-    largest = finland.loc[finland["avg_size"].idxmax()]
-    if smallest["built"] == largest["built"]:
-        # only one period chosen: one label instead of "smallest" and "largest"
-        fig.add_annotation(x=largest["built"], y=largest["avg_size"],
-                           text=f"{largest['avg_size']:.0f} m²",
-                           showarrow=True, arrowhead=0, ax=0, ay=-22)
-    else:
-        fig.add_annotation(x=smallest["built"], y=smallest["avg_size"],
-                           text=f"smallest: {smallest['avg_size']:.0f} m²",
-                           showarrow=True, arrowhead=0, ax=0, ay=28)    # 28 px below
-        fig.add_annotation(x=largest["built"], y=largest["avg_size"],
-                           text=f"largest: {largest['avg_size']:.0f} m²",
-                           showarrow=True, arrowhead=0, ax=-30, ay=-22, xanchor="right")
-
-    fig = style_figure(fig, "Average cottage size by construction period")
-    fig.update_xaxes(tickvals=PERIODS, ticktext=PERIOD_TICKS, tickangle=0,
-                     tickfont_size=10, title=None)
-    # a legend only when there are two lines (Finland + the selected municipality)
-    fig.update_layout(showlegend=selected is not None,
-                      # inside the chart, top left (the empty corner above the line)
-                      legend=dict(orientation="h", x=0.01, y=0.99, yanchor="top",
-                                  bgcolor="rgba(255,255,255,0.8)"))
-    return fig
+    periods = PERIODS[max(first, 1):last+1] if last else PERIODS[:1]
+    lines = []
+    for name, rows in groups:
+        sums = rows.groupby("built")[["buildings", "floor_area"]].sum()
+        sums["avg"] = sums["floor_area"] / sums["buildings"]
+        points = sums.reindex(periods).reset_index()
+        points["area"] = name
+        points["period"] = points["built"].map(PERIOD_NAMES)
+        points["mid"] = [sum(YEAR_SPANS[k])/2 for k in periods] if last else [0]
+        lines.append(points)
+    values = pd.concat(lines, ignore_index=True)
+    note = None if first == 0 else "One point per construction period"
+    if values["avg"].isna().all():
+        return empty_figure(title, "No matches after 1920")
+    fig = px.line(values, x="mid", y="avg", color="area", markers=True,
+                  color_discrete_sequence=[DATA_BLUE, HIGHLIGHT],
+                  custom_data=["period", "area", "buildings"])
+    fig.update_traces(line_width=max(2, font/7), marker_size=round(font*0.55), connectgaps=False,
+                      hovertemplate="<b>%{customdata[1]} · %{customdata[0]}</b><br>"
+                      "%{y:.1f} m² · %{customdata[2]:,.0f} cottages<extra></extra>")
+    if selected is None:
+        fig.update_traces(mode="lines+markers+text", textposition="top center",
+                          texttemplate="%{y:.0f}", textfont_size=font)
+    elif len(periods) == 1:
+        for trace, position in zip(fig.data, ["top center", "bottom center"]):
+            trace.update(mode="markers+text", textposition=position, texttemplate="%{y:.0f}")
+    fig.update_yaxes(range=[0, values["avg"].max() * 1.32])
+    if not last:
+        fig.update_layout(showlegend=False)
+        fig.update_xaxes(title=None, tickvals=[0], ticktext=["≤1920"])
+        fig.update_yaxes(title=None)
+        return style_figure(fig, title, font)
+    return time_axis(fig, period_range, title, note, font)
 
 
-@callback(Output("growth", "figure"), Input("selected", "data"))
-def draw_growth(selected):
+@callback(
+    Output("growth", "figure"),
+    Input("selected", "data"),
+    Input("chart-font", "data"),
+)
+def draw_growth(selected, font=13):
     """Chart 5: growth of the number of cottages per region since 2005."""
     selected_region = region_of(selected)
     last = over_time[over_time["year"] == over_time["year"].max()]
@@ -700,29 +839,34 @@ def draw_growth(selected):
     if selected_region is not None:
         to_label.add(selected_region)
     # names at the line ends, from the highest line down. If a line ends very
-    # close to the one above it, its name is moved 12 px further down, so the
+    # close to the one above it, its name is moved one line further down, so the
     # names never lie on top of each other (e.g. Lapland 127 and Åland 124).
     labels = last[last["region"].isin(to_label)].sort_values("index", ascending=False)
     previous_value, shift = None, 0
     for _, row in labels.iterrows():
         if previous_value is not None and previous_value - row["index"] < 5:
-            shift -= 12
+            shift -= font + 2
         else:
             shift = 0
+        label = row["region"]
+        if len(label) > 15:
+            label = label.replace(" ", "<br>", 1)
         fig.add_annotation(
-            x=row["year"], y=row["index"], text=f"<b>{row['region']}</b>",
+            x=row["year"], y=row["index"], text=f"<b>{label}</b>",
             xanchor="left", showarrow=False, xshift=4, yshift=shift,
-            font=dict(color=TEXT, size=11),  # text in text colour, the line shows the colour
+            font=dict(color=TEXT, size=font),  # text in text colour, the line shows the colour
         )
         previous_value = row["index"]
 
     fig.add_vline(x=2019.5, line_dash="dot", line_color="#999999",
-                  annotation_text="break in statistics", annotation_position="top left")
-    fig = style_figure(fig, "Cottage growth by region since 2005")
+                  annotation_text="Series break", annotation_position="top left")
+    fig = style_figure(fig, "Cottage growth by region since 2005", font)
     # fixed x axis 2005-2025: otherwise Plotly makes room for the region names
     # inside the chart and the axis runs on to 2080. The names go in the right margin.
     fig.update_xaxes(range=[2004.5, 2025.5])
-    fig.update_layout(margin=dict(r=115))
+    fig.update_layout(margin=dict(l=4*font, r=9*font, t=2.5*font, b=2*font))
+    fig.update_xaxes(title=None, tickvals=[2005, 2015, 2025], tickformat="d")
+    fig.update_yaxes(title_standoff=5)
     return fig
 
 
