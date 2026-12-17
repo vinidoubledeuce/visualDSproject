@@ -68,14 +68,24 @@ over_time["index"] = over_time["buildings"] / over_time["buildings_2005"] * 100
 # ---------------------------------------------------------------------------
 PERIODS = ["<1920", "1920-39", "1940-59", "1960s", "1970s",
            "1980s", "1990s", "2000s", "2010s", "2020-25"]
+# axis labels for the periods: long ones on two lines, so they fit without turning sideways
+PERIOD_TICKS = ["<1920", "1920<br>-39", "1940<br>-59", "1960s", "1970s",
+                "1980s", "1990s", "2000s", "2010s", "2020<br>-25"]
 
+# Every colour has ONE meaning in the whole dashboard:
+#   blue  = Finland / the data itself (the map uses light-to-dark blue too)
+#   red   = the municipality or region you selected
+#   grey  = everything in the background
+#   heat source colours = only for heat sources
+# (checked with a colour-blindness validator: all pairs can be told apart)
 HEATS = ["Wood", "Electricity", "Other heating", "Unknown / none"]
 HEAT_COLORS = {
     "Wood": "#f47230",           # orange = fire
-    "Electricity": "#257de0",    # blue
+    "Electricity": "#6a4ce2",    # violet
     "Other heating": "#00b894",  # aqua
-    "Unknown / none": "#9c9c9c", # grey = no information
+    "Unknown / none": "#c4c4c4", # light grey = no information
 }
+DATA_BLUE = "#2370cd"  # blue: Finland / the data when nothing is selected
 HIGHLIGHT = "#d7191c"  # red: the selected municipality / region
 MUTED = "#c8c8c8"      # grey: everything else
 TEXT = "#333333"
@@ -126,7 +136,7 @@ def empty_figure(title):
 
 def highlight_dots(data, selected):
     """Sort the rows and give every dot a colour and size:
-    nothing selected = Nordic blue; selected = big red dot, same region = light blue, rest = grey."""
+    nothing selected = blue; selected = big red dot, same region = light blue, rest = grey."""
     selected_region = region_of(selected)
     data = data.copy()
     data["draw_order"] = (data["region"] == selected_region) * 1 + (data["code"] == selected) * 2
@@ -134,7 +144,7 @@ def highlight_dots(data, selected):
     colors, sizes = [], []
     for code, region in zip(data["code"], data["region"]):
         if selected is None:
-            colors.append("#3b82c4")  # Nordic blue when nothing is selected
+            colors.append(DATA_BLUE)  # nothing selected: all dots are "the data"
             sizes.append(8)
         elif code == selected:
             colors.append(HIGHLIGHT)
@@ -146,6 +156,14 @@ def highlight_dots(data, selected):
             colors.append(MUTED)
             sizes.append(7)
     return data, colors, sizes
+
+
+def color_label(heat):
+    """Label for a heat-source tick box: a small coloured square + the name."""
+    square = html.Span(style={"display": "inline-block", "width": "11px", "height": "11px",
+                              "background": HEAT_COLORS[heat], "marginRight": "4px",
+                              "borderRadius": "2px", "verticalAlign": "-1px"})
+    return html.Span([square, heat])
 
 
 def style_figure(fig, title):
@@ -169,11 +187,12 @@ def style_figure(fig, title):
 # ---------------------------------------------------------------------------
 # Layout
 # ---------------------------------------------------------------------------
+# minHeight 0: lets a card shrink to the space the grid gives it (otherwise a
+# chart could push the card taller than its grid row)
 CARD = {"background": "white", "border": "1px solid #e3e3e3", "borderRadius": "6px",
-        "padding": "6px"}
-# heights in % of the window height (vh), so the dashboard fits on one screen
-CHART_HEIGHT = "24vh"
-MAP_HEIGHT = "calc(72vh + 44px)"  # three charts + the gaps and padding between them
+        "padding": "6px", "minHeight": "0"}
+# a chart fills its whole card
+FILL = {"height": "100%"}
 
 # no toolbar above the charts
 CHART_CONFIG = {"displayModeBar": False}
@@ -219,21 +238,26 @@ controls = html.Div(
                 allow_direct_input=False,
             ),
         ]),
-        html.Div(style={"flex": "2"}, children=[
+        html.Div(style={"flex": "3"}, children=[
             html.B("Heat source"),
-            dcc.Checklist(id="heats", options=HEATS, value=HEATS, inline=True,
-                          inputStyle={"marginRight": "4px", "marginLeft": "12px"}),
+            # each tick box shows the colour of its heat source in the bar chart,
+            # so the filter is also the legend (the bar chart needs no legend)
+            dcc.Checklist(
+                id="heats", value=HEATS, inline=True,
+                options=[{"label": color_label(heat), "value": heat} for heat in HEATS],
+                inputStyle={"marginRight": "4px", "marginLeft": "12px"},
+            ),
         ]),
         html.Div(style={"flex": "2"}, children=[
-            html.B("Map colour"),
-            dcc.RadioItems(
-                id="map-measure", inline=True,
+            html.B("Show on map"),
+            # a dropdown takes one line, three radio buttons took three
+            dcc.Dropdown(
+                id="map-measure", clearable=False, searchable=False,
                 options=[{"label": "Number of cottages", "value": "buildings"},
                          {"label": "Cottages per 100 residents", "value": "per_100"},
                          {"label": "Summer residents per 100 residents (2024)",
                           "value": "summer_per_100"}],
                 value="per_100",
-                inputStyle={"marginRight": "4px", "marginLeft": "12px"},
             ),
         ]),
         html.Div(children=[
@@ -243,53 +267,63 @@ controls = html.Div(
     ],
 )
 
+# The charts: a grid of 3 columns and 3 equally high rows that fills all the
+# space left on the screen (height 100% of the area dcc.Loading gives it).
 charts = html.Div(
-    style={"display": "grid", "gridTemplateColumns": "1.1fr 1fr 1fr", "gap": "10px",
-           "marginTop": "10px"},
+    style={"display": "grid", "gridTemplateColumns": "1.1fr 1fr 1fr",
+           "gridTemplateRows": "repeat(3, minmax(0, 1fr))", "gap": "8px", "height": "100%"},
     children=[
         # the map is in the first column and spans all three rows
-        html.Div(dcc.Graph(id="map", style={"height": MAP_HEIGHT}, config=MAP_CONFIG),
+        html.Div(dcc.Graph(id="map", style=FILL, config=MAP_CONFIG),
                  style={**CARD, "gridRow": "span 3"}),
         # row 1
-        html.Div(dcc.Graph(id="summer", style={"height": CHART_HEIGHT}, config=CHART_CONFIG),
-                 style=CARD),
-        html.Div(dcc.Graph(id="bars", style={"height": CHART_HEIGHT}, config=CHART_CONFIG),
-                 style=CARD),
+        html.Div(dcc.Graph(id="summer", style=FILL, config=CHART_CONFIG), style=CARD),
+        html.Div(dcc.Graph(id="bars", style=FILL, config=CHART_CONFIG), style=CARD),
         # row 2
-        html.Div(dcc.Graph(id="size", style={"height": CHART_HEIGHT}, config=CHART_CONFIG),
-                 style=CARD),
-        html.Div(dcc.Graph(id="growth", style={"height": CHART_HEIGHT}, config=CHART_CONFIG),
-                 style=CARD),
-        # row 3: the traffic calendar, spanning the two chart columns
-        html.Div(style={**CARD, "gridColumn": "span 2"}, children=[
+        html.Div(dcc.Graph(id="size", style=FILL, config=CHART_CONFIG), style=CARD),
+        html.Div(dcc.Graph(id="growth", style=FILL, config=CHART_CONFIG), style=CARD),
+        # row 3: the traffic calendar, spanning the two chart columns.
+        # The card is a column: road buttons on top, the chart takes the rest (flex 1).
+        html.Div(style={**CARD, "gridColumn": "span 2", "display": "flex",
+                        "flexDirection": "column"}, children=[
             dcc.RadioItems(id="road", options=ROADS, value=ROADS[0], inline=True,
                            inputStyle={"marginRight": "4px", "marginLeft": "12px"},
                            style={"fontSize": "13px"}),
-            dcc.Graph(id="traffic", style={"height": "calc(24vh - 20px)"},
+            dcc.Graph(id="traffic", style={"flex": "1", "minHeight": "0"},
                       config=CHART_CONFIG),
         ]),
     ],
 )
 
+# The page is exactly as high as the browser window (100vh) and is a column:
+# title, filters and summary take what they need, the charts get the rest (flex 1).
+# So the dashboard always fits on one screen, on a laptop and on a big monitor.
 app.layout = html.Div(
     style={"fontFamily": "Arial", "color": TEXT, "background": "#f4f5f7",
-           "padding": "8px 16px 8px 16px"},
+           "padding": "8px 16px", "height": "100vh", "boxSizing": "border-box",
+           "display": "flex", "flexDirection": "column", "gap": "6px"},
     children=[
-        html.H2("The Great Finnish \"Mökki\" Migration", style={"margin": "0"}),
-        html.P(
-            "Finland has almost half a million summer cottages (mökki). "
-            "Where are they, where does the population double in summer, and how did they change?",
-            style={"margin": "2px 0 2px 0"},
-        ),
-        html.P(
-            "How to use: the filters below change the cottage charts. "
-            "Click a municipality on the map (or a dot in the scatter plot) to compare it with Finland.",
-            style={"margin": "0 0 8px 0", "fontSize": "13px", "color": "#777777",
-                   "fontStyle": "italic"},
-        ),
+        html.Div([
+            html.H2("The Great Finnish \"Mökki\" Migration",
+                    style={"margin": "0", "display": "inline", "marginRight": "12px"}),
+            html.Span("Finland has almost half a million summer cottages (mökki). "
+                      "Where are they, where does the population double in summer, "
+                      "and how did they change?"),
+        ]),
         controls,
-        html.Div(id="summary", style={"margin": "8px 0 0 4px", "fontSize": "15px"}),
+        html.Div(style={"display": "flex", "justifyContent": "space-between",
+                        "fontSize": "14px", "margin": "0 4px"}, children=[
+            # one line that says what is shown right now -> every filter change is visible here
+            html.Div(id="summary"),
+            html.Span("Filters change the map, the bars and the size chart. "
+                      "Click a municipality on the map or a dot to compare it with Finland.",
+                      style={"color": "#555555"}),
+        ]),
+        # parent_style: the loading wrapper takes all remaining height and passes
+        # it on to the charts (it is a flex column too, its inner box has flex 1)
         dcc.Loading(charts, delay_show=200,
+                    parent_style={"flex": "1", "minHeight": "0", "display": "flex",
+                                  "flexDirection": "column", "overflow": "hidden"},
                     overlay_style={"visibility": "visible", "opacity": 0.4}),
         html.P(
             "Data: Statistics Finland (building stock 2025, population 2025, "
@@ -298,7 +332,7 @@ app.layout = html.Div(
             "borders based on National Land Survey of Finland. "
             "Cottages = '02 Free-time residential buildings'. "
             "Cottages with unknown year of construction (0.2 %) are not shown.",
-            style={"fontSize": "11px", "color": "#777777", "margin": "8px 0 0 0"},
+            style={"fontSize": "11px", "color": "#777777", "margin": "0"},
         ),
         dcc.Store(id="selected", data=None),
     ],
@@ -428,7 +462,8 @@ def draw_summer(selected):
         hover_data={"region": True, "population": ":,.0f",
                     "summer_residents": ":,.0f", "summer_per_100": ":.0f"},
         labels={"population": "Permanent residents (log scale)",
-                "summer_per_100": "Summer residents per 100 residents",
+                # short axis title (the chart title already says "summer residents")
+                "summer_per_100": "per 100 residents",
                 "summer_residents": "Summer residents", "region": "Region"},
         custom_data=["code"],
     )
@@ -451,7 +486,11 @@ def draw_traffic(road):
     biggest = np.percentile(net.abs().values, 95)
     fig = px.imshow(
         net, x=list(net.columns), y=WEEKDAYS, aspect="auto",
-        color_continuous_scale="RdBu_r",
+        # diverging scale (ColorBrewer BrBG): blue-green = more cars leaving,
+        # brown = more cars coming back, white = balanced. Not red/blue,
+        # because red already means "selected" in the other charts.
+        color_continuous_scale="BrBG",
+        color_continuous_midpoint=0,
         range_color=[-biggest, biggest],
     )
     fig.update_traces(
@@ -474,10 +513,15 @@ def draw_traffic(road):
                                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
 
     fig.update_layout(coloraxis_colorbar=dict(
-        title="Cars per day<br>red: leaving<br>blue: coming back", len=1))
+        title="More cars", len=1, thickness=10,
+        # say in words what the two ends of the colour scale mean
+        # (the exact numbers are in the hover box of every cell)
+        tickvals=[-biggest, biggest], ticktext=["coming<br>back", "leaving"]))
     fig = style_figure(fig, "Traffic out of and back into Helsinki (average 2023-2025)")
     fig.update_xaxes(title=None)
-    fig.update_yaxes(showgrid=False, title=None)
+    # all seven weekday names (Plotly would otherwise skip some when the chart is small)
+    fig.update_yaxes(showgrid=False, title=None, tickmode="array", tickvals=WEEKDAYS,
+                     tickfont_size=10)
     fig.update_layout(margin=dict(t=60, b=35))
     return fig
 
@@ -509,8 +553,13 @@ def draw_bars(period_range, heats, selected):
                 "heat": "Heat source"},
     )
     fig.update_traces(marker_line_color="white", marker_line_width=1, opacity=1)
-    fig.update_layout(bargap=0.15, barmode="overlay")
-    return style_figure(fig, f"When were the cottages built? ({name_of(selected)})")
+    # no legend: the colours are shown in the heat-source tick boxes at the top
+    fig.update_layout(bargap=0.15, barmode="overlay", showlegend=False)
+    fig = style_figure(fig, f"When were the cottages built? ({name_of(selected)})")
+    # flat (not sideways) period labels, long ones on two lines
+    fig.update_xaxes(tickvals=PERIODS, ticktext=PERIOD_TICKS, tickangle=0,
+                     tickfont_size=10, title=None)
+    return fig
 
 
 @callback(
@@ -538,7 +587,7 @@ def draw_size(period_range, heats, selected):
     lines["order"] = lines["built"].map(PERIODS.index)
     lines = lines.sort_values("order")
 
-    line_colors = {"Finland": "#257de0"}  # deep blue for Finland
+    line_colors = {"Finland": DATA_BLUE}
     if selected is not None:
         line_colors[name_of(selected)] = HIGHLIGHT
 
@@ -551,16 +600,31 @@ def draw_size(period_range, heats, selected):
                 "buildings": "Cottages", "area": ""},
     )
     fig.update_traces(line_width=2, marker_size=8)
-    fig.update_yaxes(rangemode="tozero")
+    # start at 0 and leave room above the highest point for its label
+    fig.update_yaxes(range=[0, lines["avg_size"].max() * 1.3])
 
+    # label the smallest and the largest average size of the Finland line.
+    # The label hangs on a short line (arrow) below / above the point, so it does
+    # not sit on top of the chart line.
     finland = lines[lines["area"] == "Finland"]
     smallest = finland.loc[finland["avg_size"].idxmin()]
     largest = finland.loc[finland["avg_size"].idxmax()]
-    for row, word in [(smallest, "smallest"), (largest, "largest")]:
-        fig.add_annotation(x=row["built"], y=row["avg_size"],
-                           text=f"{word}: {row['avg_size']:.0f} m²",
-                           showarrow=False, yshift=-18 if word == "smallest" else 16)
-    return style_figure(fig, "Average size of a cottage by year of construction")
+    fig.add_annotation(x=smallest["built"], y=smallest["avg_size"],
+                       text=f"smallest: {smallest['avg_size']:.0f} m²",
+                       showarrow=True, arrowhead=0, ax=0, ay=28)    # 28 px below
+    fig.add_annotation(x=largest["built"], y=largest["avg_size"],
+                       text=f"largest: {largest['avg_size']:.0f} m²",
+                       showarrow=True, arrowhead=0, ax=-30, ay=-22, xanchor="right")
+
+    fig = style_figure(fig, "Average size of a cottage by year of construction")
+    fig.update_xaxes(tickvals=PERIODS, ticktext=PERIOD_TICKS, tickangle=0,
+                     tickfont_size=10, title=None)
+    # a legend only when there are two lines (Finland + the selected municipality)
+    fig.update_layout(showlegend=selected is not None,
+                      # inside the chart, top left (the empty corner above the line)
+                      legend=dict(orientation="h", x=0.01, y=0.99, yanchor="top",
+                                  bgcolor="rgba(255,255,255,0.8)"))
+    return fig
 
 
 @callback(Output("growth", "figure"), Input("selected", "data"))
@@ -570,11 +634,12 @@ def draw_growth(selected):
     last = over_time[over_time["year"] == over_time["year"].max()]
     top2 = list(last.nlargest(2, "index")["region"])
 
+    # grey for all regions, blue for the two fastest growing (their names are
+    # written at the line end, so they don't need two different colours),
+    # red for the region of the selected municipality
     colors = {region: MUTED for region in over_time["region"].unique()}
-    if len(top2) >= 1:
-        colors[top2[0]] = "#257de0"
-    if len(top2) >= 2:
-        colors[top2[1]] = "#00a896"
+    for region in top2:
+        colors[region] = DATA_BLUE
     if selected_region is not None:
         colors[selected_region] = HIGHLIGHT
 
@@ -602,12 +667,22 @@ def draw_growth(selected):
     to_label = set(top2)
     if selected_region is not None:
         to_label.add(selected_region)
-    for _, row in last[last["region"].isin(to_label)].iterrows():
+    # names at the line ends, from the highest line down. If a line ends very
+    # close to the one above it, its name is moved 12 px further down, so the
+    # names never lie on top of each other (e.g. Lapland 127 and Åland 124).
+    labels = last[last["region"].isin(to_label)].sort_values("index", ascending=False)
+    previous_value, shift = None, 0
+    for _, row in labels.iterrows():
+        if previous_value is not None and previous_value - row["index"] < 5:
+            shift -= 12
+        else:
+            shift = 0
         fig.add_annotation(
             x=row["year"], y=row["index"], text=f"<b>{row['region']}</b>",
-            xanchor="left", showarrow=False, xshift=4,
-            font=dict(color=colors[row["region"]], size=11),
+            xanchor="left", showarrow=False, xshift=4, yshift=shift,
+            font=dict(color=TEXT, size=11),  # text in text colour, the line shows the colour
         )
+        previous_value = row["index"]
 
     fig.add_vline(x=2019.5, line_dash="dot", line_color="#999999",
                   annotation_text="break in statistics", annotation_position="top left")
